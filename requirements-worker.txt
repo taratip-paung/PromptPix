@@ -1,0 +1,8 @@
+celery
+redis
+rembg
+onnxruntime-gpu
+pillow
+boto3
+SQLAlchemy
+psycopg2-binary

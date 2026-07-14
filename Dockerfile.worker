@@ -1,0 +1,16 @@
+# Base image tag is a placeholder — pin to match vllm-lxc's actual driver
+# version before building (check `nvidia-smi` on that LXC first).
+FROM nvidia/cuda:12.4.1-runtime-ubuntu22.04
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        python3 python3-pip \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /worker
+
+COPY requirements-worker.txt .
+RUN pip3 install --no-cache-dir -r requirements-worker.txt
+
+COPY tasks.py config.py storage.py db.py models.py ./
+
+CMD ["celery", "-A", "tasks", "worker", "--loglevel=info"]

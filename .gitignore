@@ -1,0 +1,35 @@
+# Secrets — never commit
+.env
+.env.prod
+credentials.json
+
+# Runtime state (being replaced by Postgres — see migration plan)
+gallery.json
+jobs.json
+logs.json
+log.log
+mj_credits.json
+.drive_file_ids.json
+
+# Local dev DB fallback
+stocktool_dev.db
+
+# Generated/output media (large, not source)
+previews/
+processed/
+downloads/
+Finish/
+uploads/
+
+# Third-party binaries/models (large, not source)
+realesrgan-ncnn-vulkan
+realesrgan_models/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS
+.DS_Store

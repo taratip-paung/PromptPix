@@ -1,0 +1,13 @@
+# App Server (app-lxc) only — Postgres + Redis run on db-lxc, MinIO on
+# minio-lxc, vLLM+Celery worker on vllm-lxc. See the migration roadmap for
+# the full 5-LXC architecture.
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.app
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env.prod
+    restart: unless-stopped

@@ -1,0 +1,2747 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PromptPix</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#08080f;--s1:#0f0f1a;--s2:#161625;--s3:#1e1e30;
+  --border:#242438;--accent:#6c63ff;--accent2:#ff6b9d;
+  --green:#3ddc84;--yellow:#ffc845;--red:#ff5c5c;
+  --text:#e8e8f2;--muted:#5a5a7a;
+  --font:'Syne',sans-serif;--mono:'DM Mono',monospace;
+  --sidebar:250px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--text);font-family:var(--font);display:flex;flex-direction:column}
+
+/* ── Top bar ── */
+.topbar{min-height:42px;height:auto;background:var(--s1);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;padding:5px 18px;gap:12px;flex-shrink:0}
+#dlStatusLine{font-family:var(--mono);font-size:10px;color:var(--accent2);padding-left:13px;display:none}
+.logo{font-size:17px;font-weight:800;background:linear-gradient(135deg,var(--accent),var(--accent2));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.bot-badge{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11px}
+.bdot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 5px var(--green);flex-shrink:0}
+.bdot.yellow{background:var(--yellow);box-shadow:0 0 5px var(--yellow);animation:blink 1s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+#botTxt{color:var(--green);font-size:11px}
+
+/* MJ status bar */
+.mjbar{height:26px;background:var(--s2);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;padding:0 18px;gap:8px;font-family:var(--mono);font-size:11px;flex-shrink:0;transition:background .3s}
+.mjbar.bad{background:rgba(255,92,92,.07)}
+.mjdot{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 4px var(--green);flex-shrink:0}
+.mjdot.bad{background:var(--red);box-shadow:0 0 4px var(--red)}
+/* credits widget */
+.mj-credits{display:flex;align-items:center;gap:5px;padding:0 8px;border-left:1px solid var(--border)}
+.mj-credits-val{font-weight:700;transition:color .3s}
+.mj-credits-val.good{color:var(--green)}
+.mj-credits-val.warn{color:var(--yellow)}
+.mj-credits-val.bad{color:var(--red)}
+.mj-credits-val.none{color:var(--muted)}
+.mj-credits-edit{background:none;border:none;color:var(--muted);cursor:pointer;font-size:10px;padding:0 2px;
+  line-height:1;transition:color .2s}
+.mj-credits-edit:hover{color:var(--fg)}
+/* credits modal */
+.credits-modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:3000;
+  align-items:center;justify-content:center}
+.credits-modal-bg.show{display:flex}
+.credits-modal{background:var(--s2);border:1px solid var(--border);border-radius:12px;
+  padding:22px 24px;width:340px;display:flex;flex-direction:column;gap:14px}
+.credits-modal h3{margin:0;font-size:14px;color:var(--fg)}
+.credits-modal label{font-size:11px;color:var(--muted);display:block;margin-bottom:4px}
+.credits-modal input,.credits-modal select{width:100%;box-sizing:border-box;background:var(--s1);
+  border:1px solid var(--border);border-radius:6px;color:var(--fg);font-family:var(--mono);
+  font-size:12px;padding:6px 8px}
+.credits-modal input:focus,.credits-modal select:focus{outline:none;border-color:var(--accent)}
+.credits-modal-hint{font-size:10px;color:var(--muted);line-height:1.5;background:var(--s1);
+  border-radius:6px;padding:8px 10px}
+/* mode badge */
+.mj-mode-badge{padding:1px 7px;border-radius:10px;font-size:10px;font-weight:700;
+  cursor:pointer;border:1px solid;transition:all .2s;letter-spacing:.04em}
+.mj-mode-badge.fast{background:rgba(61,220,132,.12);color:var(--green);border-color:rgba(61,220,132,.35)}
+.mj-mode-badge.fast:hover{background:rgba(61,220,132,.22)}
+.mj-mode-badge.relax{background:rgba(108,99,255,.12);color:var(--accent);border-color:rgba(108,99,255,.35)}
+.mj-mode-badge.relax:hover{background:rgba(108,99,255,.22)}
+/* mode toggle in modal */
+.mode-toggle{display:flex;gap:8px}
+.mode-toggle button{flex:1;padding:7px;border-radius:7px;font-size:12px;font-weight:600;
+  cursor:pointer;transition:.2s;border:1px solid var(--border);background:none;color:var(--muted);font-family:var(--mono)}
+.mode-toggle button.active-fast{background:rgba(61,220,132,.15);border-color:var(--green);color:var(--green)}
+.mode-toggle button.active-relax{background:rgba(108,99,255,.15);border-color:var(--accent);color:var(--accent)}
+
+/* ── Main layout ── */
+.workspace{display:flex;flex:1;overflow:hidden}
+
+/* ── Left sidebar (vertical tabs) ── */
+.leftsidebar{width:var(--sidebar);background:var(--s1);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;flex-shrink:0;overflow-y:auto}
+
+.sidebar-group{display:flex;flex-direction:column}
+.sidebar-group-label{font-size:9px;font-weight:700;letter-spacing:1.5px;color:var(--muted);
+  text-transform:uppercase;padding:12px 14px 4px}
+
+.stab{width:100%;padding:10px 14px;background:none;border:none;border-left:3px solid transparent;
+  color:var(--muted);font-family:var(--font);font-size:12px;font-weight:600;cursor:pointer;
+  text-align:left;transition:all .2s;display:flex;align-items:center;gap:8px}
+.stab:hover{background:var(--s2);color:var(--text)}
+.stab.active{background:rgba(108,99,255,.12);color:var(--accent);border-left-color:var(--accent)}
+.stab .sbadge{margin-left:auto;background:var(--accent2);color:#fff;border-radius:10px;
+  font-size:9px;padding:1px 6px;font-family:var(--mono);display:none}
+.stab .sbadge.show{display:block}
+
+.sidebar-divider{height:1px;background:var(--border);margin:6px 0}
+
+/* ── Content area (right of sidebar) ── */
+.content{flex:1;display:flex;flex-direction:column;overflow:hidden}
+
+
+/* ── Panel (full content area) ── */
+.cpanel{display:none;flex:1;flex-direction:column;overflow:hidden}
+.cpanel.active{display:flex}
+
+/* Common panel layout: settings left scroll + action area */
+.cpanel-inner{display:flex;flex:1;overflow:hidden}
+.cpanel-left{width:320px;display:flex;flex-direction:column;border-right:1px solid var(--border);flex-shrink:0;overflow:hidden}
+.cpanel-left-body{flex:1;overflow-y:auto;padding:16px}
+.cpanel-left-body::-webkit-scrollbar{width:3px}
+.cpanel-left-body::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.cpanel-right{flex:1;display:flex;flex-direction:column;overflow:hidden;background:var(--s2)}
+
+/* Log / Gallery sub-tabs in right area */
+.subtabs{display:flex;background:var(--s1);border-bottom:1px solid var(--border);flex-shrink:0}
+.subtab{padding:9px 16px;background:none;border:none;border-bottom:2px solid transparent;
+  color:var(--muted);font-family:var(--font);font-size:11px;font-weight:700;cursor:pointer;transition:.2s;text-transform:uppercase;letter-spacing:.5px}
+.subtab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.subpanel{display:none;flex:1;flex-direction:column;overflow:hidden}
+.subpanel.active{display:flex}
+
+/* ── Form elements ── */
+.sec{margin-bottom:14px}
+.sec-t{font-size:10px;font-weight:700;letter-spacing:1.5px;color:var(--muted);
+  text-transform:uppercase;margin-bottom:8px}
+.field{margin-bottom:9px}
+label{font-size:11px;color:var(--muted);display:block;margin-bottom:4px}
+.hint{font-size:10px;color:var(--muted);margin-top:3px;opacity:.7;line-height:1.4}
+input[type=text],input[type=number],textarea,select{
+  width:100%;background:var(--s3);border:1px solid var(--border);border-radius:7px;
+  color:var(--text);font-family:var(--font);font-size:12px;padding:7px 10px;
+  outline:none;transition:border .2s}
+input:focus,textarea:focus,select:focus{border-color:var(--accent)}
+select option{background:var(--s2)}
+textarea{resize:none;font-family:var(--mono);font-size:11px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+input[type=number]{-moz-appearance:textfield}
+input[type=number]::-webkit-outer-spin-button,
+input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
+
+/* ── Toggle ── */
+.tog-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.tog-row span{font-size:12px;color:var(--text)}
+.tog{position:relative;width:32px;height:17px;flex-shrink:0}
+.tog input{opacity:0;width:0;height:0}
+.tog-sl{position:absolute;inset:0;background:var(--border);border-radius:17px;cursor:pointer;transition:.2s}
+.tog-sl:before{content:'';position:absolute;width:11px;height:11px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}
+.tog input:checked+.tog-sl{background:var(--accent)}
+.tog input:checked+.tog-sl:before{transform:translateX(15px)}
+
+/* ── Ratio ── */
+.ratio-preset{padding:4px 8px;border-radius:5px;border:1px solid var(--border);background:var(--s3);
+  color:var(--muted);font-size:11px;font-family:var(--font);cursor:pointer;transition:.2s}
+.ratio-preset:hover,.ratio-preset.sel{border-color:var(--accent);background:rgba(108,99,255,.15);color:var(--accent)}
+input[type=range]{-webkit-appearance:none;height:3px;background:var(--border);border-radius:2px;outline:none;padding:0;border:none;width:100%}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:var(--accent);cursor:pointer}
+
+/* ── Prompt mode tabs ── */
+.mode-tabs{display:flex;gap:3px;background:var(--s3);border-radius:7px;padding:3px;margin-bottom:10px}
+.mode-tab{flex:1;padding:5px 4px;border-radius:5px;border:none;background:transparent;
+  color:var(--muted);font-family:var(--font);font-size:10px;font-weight:700;cursor:pointer;transition:.2s;text-align:center}
+.mode-tab.active{background:var(--accent);color:#fff}
+.mode-panel{display:none}.mode-panel.active{display:block}
+
+/* ── Prompt list with fixed scroll ── */
+.prompt-scroll{max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;margin-bottom:6px;padding-right:2px}
+.prompt-scroll::-webkit-scrollbar{width:3px}
+.prompt-scroll::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.prompt-item{display:flex;gap:4px;align-items:flex-start}
+.prompt-item textarea{flex:1;min-height:48px;max-height:80px}
+.del-btn{background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px;padding:3px;margin-top:4px;transition:color .2s;line-height:1;flex-shrink:0}
+.del-btn:hover{color:var(--accent2)}
+.add-btn{width:100%;padding:6px;border:1px dashed var(--border);border-radius:7px;background:none;color:var(--muted);font-family:var(--font);font-size:11px;cursor:pointer;transition:.2s}
+.add-btn:hover{border-color:var(--accent);color:var(--accent)}
+
+/* ── Edit mode banner ── */
+.edit-mode-banner{display:none;align-items:center;gap:8px;padding:7px 14px;background:rgba(255,200,69,.12);border-bottom:1px solid rgba(255,200,69,.25);font-size:11px;font-weight:600;color:var(--yellow);flex-shrink:0}
+.edit-mode-banner.active{display:flex}
+.edit-mode-banner .emb-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.9}
+.edit-mode-banner button{padding:3px 10px;border-radius:5px;border:1px solid currentColor;background:transparent;cursor:pointer;font-size:10px;font-weight:700;font-family:var(--font)}
+.emb-save{color:var(--green) !important;border-color:var(--green) !important}
+.emb-cancel{color:var(--muted) !important;border-color:var(--muted) !important;opacity:.7}
+
+/* ── Prompt bulk line numbers ── */
+.prompt-bulk-wrap{display:flex;position:relative}
+.pb-gutter{min-width:28px;background:rgba(0,0,0,.18);border:1px solid var(--border);border-right:none;border-radius:7px 0 0 7px;padding:7px 4px 7px 0;text-align:right;font-family:var(--mono);font-size:11px;line-height:16px;color:var(--muted);opacity:.7;overflow:hidden;user-select:none;transition:border-color .2s}
+.prompt-bulk-wrap:focus-within .pb-gutter{border-color:var(--accent)}
+.pb-gutter span{display:block;line-height:16px;overflow:hidden}
+.prompt-bulk-wrap #promptBulk{border-radius:0 7px 7px 0 !important;flex:1;width:0;line-height:16px}
+
+/* ── AI result scroll ── */
+.ai-scroll{max-height:180px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.ai-scroll::-webkit-scrollbar{width:3px}
+.ai-scroll::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.ai-scroll textarea{width:100%;min-height:44px;font-family:var(--mono);font-size:11px;resize:none}
+.ai-sub-tab{flex:1;padding:5px 6px;border-radius:6px;border:1px solid var(--border);background:transparent;
+  color:var(--muted);font-family:var(--font);font-size:10px;font-weight:600;cursor:pointer;transition:.2s;white-space:nowrap}
+.ai-sub-tab.active{background:rgba(108,99,255,.2);border-color:var(--accent);color:var(--accent)}
+.ai-sub-tab:hover:not(.active){background:var(--s3);color:var(--text)}
+.ai-gen-btn{width:100%;padding:7px;background:rgba(108,99,255,.15);border:1px solid var(--accent);
+  border-radius:7px;color:var(--accent);font-family:var(--font);font-size:11px;font-weight:700;cursor:pointer;transition:.2s}
+.ai-gen-btn:hover{background:rgba(108,99,255,.25)}
+.ai-gen-btn:disabled{opacity:.5;cursor:not-allowed}
+.ai-gen-btn.loading{opacity:1!important;animation:btn-pulse 1.2s ease-in-out infinite;cursor:not-allowed}
+@keyframes btn-pulse{0%,100%{background:rgba(108,99,255,.15);box-shadow:none}50%{background:rgba(108,99,255,.35);box-shadow:0 0 12px rgba(108,99,255,.5)}}
+.spin{display:inline-block;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── Run footer ── */
+.run-footer{padding:12px 14px;border-top:1px solid var(--border);flex-shrink:0;background:var(--s1)}
+.prog-wrap{height:2px;background:var(--border);border-radius:1px;overflow:hidden;margin-bottom:8px}
+.prog-bar{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));width:0;transition:width .3s}
+.run-btn{width:100%;padding:11px;background:linear-gradient(135deg,var(--accent),var(--accent2));
+  border:none;border-radius:8px;color:#fff;font-family:var(--font);font-size:13px;font-weight:700;cursor:pointer;transition:.2s}
+.run-btn:hover{opacity:.9;transform:translateY(-1px)}
+.run-btn:disabled{opacity:.4;cursor:not-allowed;transform:none}
+.run-btn.edit-dimmed{opacity:.25;pointer-events:none}
+.save-edit-btn{display:none;width:100%;padding:11px;background:var(--green);
+  border:none;border-radius:8px;color:#fff;font-family:var(--font);font-size:13px;font-weight:700;cursor:pointer;transition:.2s;margin-bottom:6px}
+.save-edit-btn:hover{opacity:.9;transform:translateY(-1px)}
+.cancel-edit-btn{display:none;width:100%;padding:7px;background:none;border:1px solid var(--muted);
+  border-radius:8px;color:var(--muted);font-family:var(--font);font-size:12px;font-weight:600;cursor:pointer;transition:.2s}
+.cancel-edit-btn:hover{border-color:var(--text);color:var(--text)}
+.stop-btn{width:100%;padding:8px;background:none;border:1px solid var(--red);border-radius:8px;
+  color:var(--red);font-family:var(--font);font-size:12px;font-weight:600;cursor:pointer;margin-top:6px;display:none;transition:.2s}
+
+/* ── Schedule ── */
+.time-slots{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
+.tslot{padding:3px 8px;border-radius:20px;border:1px solid var(--green);background:rgba(61,220,132,.1);
+  color:var(--green);font-family:var(--mono);font-size:10px;display:flex;align-items:center;gap:4px}
+.tslot .trm{cursor:pointer;opacity:.7;font-size:12px;line-height:1}
+.tslot .trm:hover{opacity:1;color:var(--red)}
+.day-chip{padding:4px 8px;border-radius:5px;border:1px solid var(--border);background:var(--s3);
+  color:var(--muted);font-size:10px;cursor:pointer;transition:.2s;user-select:none}
+.day-chip.on{border-color:var(--accent);background:rgba(108,99,255,.15);color:var(--accent)}
+
+/* ── Gallery Calendar ── */
+.gal-calendar{background:var(--s2);border:1px solid var(--border);border-radius:10px;padding:10px;}
+.cal-sidebar-wrap{padding:10px 10px 14px;}
+.gcal-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.gcal-title{font-size:13px;font-weight:700;color:var(--text)}
+.gcal-nav{padding:4px 10px;background:var(--s3);border:1px solid var(--border);border-radius:6px;
+  color:var(--muted);font-size:12px;cursor:pointer;transition:.15s;font-family:var(--font)}
+.gcal-nav:hover{border-color:var(--accent);color:var(--accent)}
+.gcal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.gcal-dow{text-align:center;font-size:9px;color:var(--muted);font-family:var(--mono);padding:2px 0;letter-spacing:.05em}
+.gcal-cell{position:relative;aspect-ratio:1;border-radius:6px;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;cursor:default;transition:.15s;user-select:none;min-height:28px}
+.gcal-cell.has-images{cursor:pointer;background:rgba(108,99,255,.1);border:1px solid rgba(108,99,255,.35)}
+.gcal-cell.has-images:hover{background:rgba(108,99,255,.22);border-color:var(--accent)}
+.gcal-cell.today .gcal-day-num{color:var(--accent2);font-weight:700}
+.gcal-cell.other-month .gcal-day-num{color:var(--muted);opacity:.4}
+.gcal-cell.selected{background:var(--accent)!important;border-color:var(--accent)!important}
+.gcal-cell.selected .gcal-day-num{color:#fff!important;font-weight:700}
+.gcal-cell.selected .gcal-dot-row span{background:#fff!important;opacity:.9}
+.gcal-cell.selected .gcal-img-count{color:rgba(255,255,255,.85)!important}
+.gcal-day-num{font-size:11px;font-family:var(--mono);color:var(--text);line-height:1}
+.gcal-dot-row{display:flex;gap:2px;margin-top:2px;justify-content:center;flex-wrap:wrap;max-width:100%}
+.gcal-dot-row span{width:4px;height:4px;border-radius:50%;flex-shrink:0}
+.gcal-dot-new{background:var(--green)}
+.gcal-dot-dl{background:var(--accent)}
+.gcal-img-count{font-size:8px;font-family:var(--mono);color:var(--accent);margin-top:1px;line-height:1}
+.gcal-legend{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}
+.gcal-leg-item{display:flex;align-items:center;gap:4px;font-size:9px;color:var(--muted);font-family:var(--mono)}
+.gcal-leg-item span{width:6px;height:6px;border-radius:50%;display:inline-block}
+.gcal-selected-info{margin-top:10px;padding:8px 10px;background:var(--s3);border-radius:8px;
+  border:1px solid var(--border);font-size:11px;color:var(--muted);font-family:var(--mono);display:none}
+.gcal-selected-info.show{display:block}
+.gcal-jump-btn{margin-top:6px;padding:5px 12px;background:var(--accent);border:none;border-radius:6px;
+  color:#fff;font-size:11px;font-family:var(--font);font-weight:600;cursor:pointer;transition:.2s}
+.gcal-jump-btn:hover{opacity:.85}
+
+/* ── Log ── */
+.statsbar{padding:7px 14px;background:var(--s1);border-bottom:1px solid var(--border);
+  display:flex;gap:16px;font-family:var(--mono);font-size:11px;color:var(--muted);flex-shrink:0}
+.stat strong{color:var(--text)}
+.logarea{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:4px}
+.logarea::-webkit-scrollbar{width:4px}
+.logarea::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.logitem{padding:6px 10px;border-radius:6px;border-left:3px solid transparent;
+  background:var(--s1);display:flex;gap:8px;animation:si .15s ease}
+@keyframes si{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+.logitem.info{border-left-color:var(--accent)}.logitem.success{border-left-color:var(--green)}
+.logitem.warn{border-left-color:var(--yellow)}.logitem.error{border-left-color:var(--red)}
+.logitem.sep{border-left-color:var(--muted);opacity:0.45;justify-content:center}
+.logmsg{font-size:11px;color:var(--text);flex:1;line-height:1.5;font-family:var(--mono)}
+.logt{font-size:10px;color:var(--muted);white-space:nowrap;margin-top:1px;font-family:var(--mono)}
+
+/* ── Gallery ── */
+.gal-toolbar{background:var(--s1);border-bottom:1px solid var(--border);flex-shrink:0;padding:8px 14px;display:flex;flex-direction:column;gap:6px}
+.gal-tb-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.gal-summary{font-family:var(--mono);font-size:11px;color:var(--muted);margin-right:auto}
+.dl-btn{padding:6px 14px;background:var(--accent);border:none;border-radius:7px;color:#fff;
+  font-family:var(--font);font-size:11px;font-weight:700;cursor:pointer;transition:.2s}
+.dl-btn:hover{opacity:.85}
+.dl-btn:disabled{opacity:.4;cursor:not-allowed}
+.gal-ctrl{padding:5px 9px;background:var(--s3);border:1px solid var(--border);border-radius:6px;
+  color:var(--muted);font-family:var(--font);font-size:11px;cursor:pointer;transition:.2s;white-space:nowrap}
+.gal-ctrl:hover{border-color:var(--accent);color:var(--accent)}
+.gal-ctrl.active{border-color:var(--accent);color:var(--accent);background:rgba(108,99,255,.12)}
+.gal-ctrl select,.gal-ctrl-sel{padding:4px 8px;background:var(--s3);border:1px solid var(--border);border-radius:6px;
+  color:var(--text);font-family:var(--font);font-size:11px;cursor:pointer;outline:none}
+.gal-page-info{font-family:var(--mono);font-size:11px;color:var(--muted);padding:0 4px;white-space:nowrap}
+.gal-day-chip{padding:3px 8px;background:var(--s3);border:1px solid var(--border);border-radius:12px;
+  color:var(--muted);font-size:10px;cursor:pointer;transition:.15s;white-space:nowrap}
+.gal-day-chip:hover{border-color:var(--accent);color:var(--accent)}
+.gal-day-chip.active{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.galscroll{flex:1;overflow-y:auto;padding:12px}
+.galscroll::-webkit-scrollbar{width:4px}
+.galscroll::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+/* date section */
+.gal-section{margin-bottom:20px}
+.gal-section-hdr{display:flex;align-items:center;gap:8px;padding:8px 10px;
+  background:var(--s2);border-radius:8px;margin-bottom:10px;border:1px solid var(--border);
+  cursor:pointer;user-select:none}
+.gal-section-hdr:hover{border-color:var(--muted)}
+.gal-date-arrow{font-size:10px;color:var(--muted);transition:transform .2s;display:inline-block}
+.gal-section-body.collapsed{display:none}
+.gal-date-lbl{font-size:13px;font-weight:700;color:var(--text)}
+.gal-date-cnt{font-family:var(--mono);font-size:10px;color:var(--muted);margin-right:auto}
+.gal-sel-btn{padding:3px 10px;background:none;border:1px solid var(--border);border-radius:5px;
+  color:var(--muted);font-size:10px;font-family:var(--font);cursor:pointer;transition:.15s}
+.gal-sel-btn:hover{border-color:var(--accent);color:var(--accent)}
+
+/* prompt group */
+.prompt-group{margin-bottom:14px}
+.prompt-group-hdr{display:flex;align-items:center;gap:6px;margin-bottom:6px;padding:0 2px}
+.prompt-group-txt{font-family:var(--mono);font-size:10px;color:var(--muted);flex:1;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.4}
+.prompt-thumbs{display:flex;gap:6px;flex-wrap:nowrap;width:100%}
+
+/* image card */
+.galitem{position:relative;border-radius:8px;overflow:hidden;border:2px solid var(--border);
+  transition:.2s;background:var(--s3);flex:1 1 0;min-width:0}
+.galitem:hover{border-color:var(--muted)}
+.galitem.sel{border-color:var(--accent);box-shadow:0 0 0 2px rgba(108,99,255,.4)}
+.galitem img{width:100%;height:auto;display:block;cursor:zoom-in}
+.galcheck{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;
+  border:2px solid rgba(255,255,255,.9);background:rgba(0,0,0,.55);
+  display:flex;align-items:center;justify-content:center;font-size:13px;
+  cursor:pointer;transition:.15s;z-index:2}
+.galitem.sel .galcheck{background:var(--accent);border-color:var(--accent)}
+.gal-queue-badge{position:absolute;bottom:5px;left:5px;padding:2px 6px;border-radius:4px;
+  background:rgba(255,200,69,.92);color:#000;font-size:9px;font-weight:700;pointer-events:none}
+.gal-dling-badge{position:absolute;bottom:5px;left:5px;padding:2px 6px;border-radius:4px;
+  background:rgba(108,99,255,.92);color:#fff;font-size:9px;font-weight:700;pointer-events:none}
+.gal-dl-badge{position:absolute;bottom:5px;left:5px;padding:2px 6px;border-radius:4px;
+  background:rgba(61,220,132,.85);color:#000;font-size:9px;font-weight:700;font-family:var(--mono)}
+.gal-error-badge{position:absolute;bottom:0;left:0;right:0;background:rgba(220,60,60,.88);
+  color:#fff;font-size:9px;font-weight:700;padding:3px 5px;text-align:center;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:0 0 5px 5px;cursor:default}
+.gal-date-dl{color:var(--green);font-size:11px;font-weight:600;margin-left:4px}
+.gal-date-fail{color:var(--red);font-size:11px;font-weight:600;margin-left:4px}
+.gal-del-thumb{position:absolute;bottom:5px;right:5px;width:20px;height:20px;border-radius:4px;
+  background:rgba(255,92,92,.8);border:none;color:#fff;font-size:11px;cursor:pointer;
+  display:none;align-items:center;justify-content:center;line-height:1}
+.galitem:hover .gal-del-thumb{display:flex}
+.gal-up-btn{position:absolute;top:5px;right:5px;padding:2px 6px;border-radius:4px;
+  background:rgba(99,179,237,.9);border:none;color:#fff;font-size:9px;font-weight:700;cursor:pointer;
+  display:none;white-space:nowrap}
+.galitem:hover .gal-up-btn{display:block}
+.gal-up-btn:disabled{cursor:default}
+.gal-up-done{background:rgba(61,220,132,.85)!important;color:#000!important;display:block!important}
+.gal-expired{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:4px;color:var(--muted);padding:8px}
+.gal-expired-icon{font-size:20px;opacity:.4}
+.gal-expired-txt{font-size:9px;text-align:center;line-height:1.3;opacity:.6}
+.gal-del-group{padding:2px 7px;background:none;border:1px solid var(--border);border-radius:4px;
+  color:var(--muted);font-size:10px;cursor:pointer;flex-shrink:0;transition:.15s}
+.gal-del-group:hover{border-color:var(--red);color:var(--red)}
+.gal-discord-del{padding:2px 7px;background:none;border:1px solid var(--border);border-radius:4px;
+  color:var(--muted);font-size:10px;cursor:pointer;flex-shrink:0;transition:.15s}
+.gal-discord-del:hover{border-color:var(--accent);color:var(--accent)}
+.gal-discord-badge{font-size:10px;color:var(--muted);flex-shrink:0;opacity:.7}
+
+/* lightbox */
+.lightbox-wrap{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:300;
+  display:none;align-items:center;justify-content:center}
+.lightbox-wrap.open{display:flex}
+.lightbox{position:relative;max-width:90vw;max-height:90vh;display:flex;flex-direction:column;align-items:center;gap:10px}
+.lb-img{max-width:92vw;max-height:76vh;object-fit:contain;border-radius:8px;display:block}
+.lb-info{color:var(--muted);font-family:var(--mono);font-size:11px;text-align:center;max-width:600px;line-height:1.5}
+.lb-close{position:fixed;top:16px;right:20px;background:none;border:none;color:#fff;
+  font-size:28px;cursor:pointer;opacity:.7;transition:.15s;line-height:1}
+.lb-close:hover{opacity:1}
+.lb-nav{position:fixed;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.1);
+  border:none;color:#fff;font-size:32px;cursor:pointer;padding:12px 16px;border-radius:8px;
+  transition:.15s;line-height:1}
+.lb-nav:hover{background:rgba(255,255,255,.2)}
+.lb-prev{left:16px}.lb-next{right:16px}
+.lb-check-btn{padding:8px 22px;border-radius:8px;border:2px solid rgba(255,255,255,.5);
+  background:rgba(0,0,0,.55);color:#fff;font-family:var(--font);font-size:13px;
+  font-weight:700;cursor:pointer;transition:.15s;letter-spacing:.3px}
+.lb-check-btn:hover{border-color:rgba(255,255,255,.85)}
+.lb-check-btn.selected{background:var(--accent);border-color:var(--accent)}
+
+/* ── Modal ── */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;z-index:200}
+.overlay.open{display:flex}
+.modal{background:var(--s1);border:1px solid var(--border);border-radius:12px;padding:20px;width:380px;max-width:95vw}
+.modal h3{font-size:14px;font-weight:700;margin-bottom:12px}
+.mdesc{font-size:12px;color:var(--muted);line-height:1.9}
+.mresult{max-height:160px;overflow-y:auto;margin-top:8px}
+.mbtns{display:flex;gap:8px;margin-top:16px}
+.mbtns button{flex:1;padding:9px;border-radius:7px;font-family:var(--font);font-size:12px;font-weight:600;cursor:pointer;transition:.2s}
+.mbtn-cancel{background:none;border:1px solid var(--border);color:var(--muted)}
+.mbtn-go{background:var(--accent);border:none;color:#fff}
+
+/* ── Empty ── */
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;
+  flex:1;gap:8px;color:var(--muted);text-align:center;padding:30px}
+.empty-icon{font-size:38px;opacity:.2}
+.empty-text{font-size:12px;line-height:1.6}
+
+/* ── Finish panel ── */
+.finish-batch{background:var(--s1);border:1px solid var(--border);border-radius:10px;margin-bottom:12px;overflow:hidden}
+.finish-batch-hdr{padding:9px 12px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border);background:var(--s2)}
+.finish-date-lbl{font-size:12px;font-weight:700;color:var(--text)}
+.finish-batch-lbl{font-family:var(--mono);font-size:10px;color:var(--muted)}
+.finish-file-row{display:flex;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid rgba(255,255,255,.04);transition:background .15s}
+.finish-file-row:last-child{border-bottom:none}
+.finish-file-row:hover{background:rgba(108,99,255,.07)}
+.finish-file-name{flex:1;font-family:var(--mono);font-size:11px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.finish-file-size{font-family:var(--mono);font-size:10px;color:var(--muted);flex-shrink:0}
+.finish-csv-badge{padding:1px 6px;border-radius:4px;background:rgba(61,220,132,.15);color:var(--green);font-size:9px;font-weight:700;font-family:var(--mono);flex-shrink:0}
+.finish-dl-btn{padding:3px 10px;background:none;border:1px solid var(--border);border-radius:5px;color:var(--muted);font-size:10px;cursor:pointer;transition:.15s;flex-shrink:0;text-decoration:none;font-family:var(--font)}
+.finish-dl-btn:hover{border-color:var(--accent);color:var(--accent)}
+
+/* ── Jobs panel ── */
+.jobs-header{padding:12px 16px;background:var(--s1);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:10px;flex-shrink:0}
+.jobs-title{font-size:13px;font-weight:700;flex:1}
+.jobs-subtitle{font-size:10px;color:var(--muted);font-family:var(--mono)}
+.new-job-btn{padding:7px 14px;background:var(--green);border:none;border-radius:7px;
+  color:#000;font-family:var(--font);font-size:11px;font-weight:700;cursor:pointer;
+  white-space:nowrap;transition:.2s}
+.new-job-btn:hover{opacity:.85}
+.restart-bot-btn{padding:7px 14px;background:var(--yellow);border:none;border-radius:7px;
+  color:#000;font-family:var(--font);font-size:11px;font-weight:700;cursor:pointer;
+  white-space:nowrap;transition:.2s;display:flex;align-items:center;gap:5px}
+.restart-bot-btn:hover{opacity:.85}
+.restart-bot-btn:disabled{opacity:.4;cursor:default}
+.jobs-list{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.jobs-list::-webkit-scrollbar{width:4px}
+.jobs-list::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.job-card{background:var(--s1);border:1px solid var(--border);border-radius:10px;
+  overflow:hidden;border-left:3px solid var(--border);transition:.15s;flex-shrink:0}
+.job-card.running{border-left-color:var(--green)}
+.job-card.completed{border-left-color:var(--accent)}
+.job-card.stopped{border-left-color:var(--red)}
+.job-card.queued{border-left-color:var(--yellow)}
+.job-card.partial{border-left-color:#f97316}
+.job-card-body{padding:10px 12px}
+.job-card-row{display:flex;align-items:flex-start;gap:10px}
+.job-num{font-family:var(--mono);font-size:11px;color:var(--muted);min-width:20px;padding-top:1px;flex-shrink:0}
+.job-info{flex:1;min-width:0}
+.job-prompt{font-family:var(--mono);font-size:11px;color:var(--text);line-height:1.4;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.job-meta{font-size:10px;color:var(--muted);margin-top:3px;line-height:1.4}
+.job-meta a{color:var(--accent);cursor:default}
+.job-progress-bar{height:2px;background:var(--border);border-radius:1px;margin-top:6px;overflow:hidden}
+.job-progress-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));
+  border-radius:1px;transition:width .3s}
+.job-card-foot{padding:6px 12px 8px;display:flex;align-items:center;justify-content:space-between}
+.job-status-badge{font-size:9px;font-weight:700;padding:2px 8px;border-radius:10px;
+  font-family:var(--mono);letter-spacing:.5px;text-transform:uppercase}
+.job-status-badge.running{background:rgba(61,220,132,.15);color:var(--green);
+  animation:pulse-badge 1.5s infinite}
+.job-status-badge.completed{background:rgba(108,99,255,.15);color:var(--accent)}
+.job-status-badge.stopped{background:rgba(255,92,92,.15);color:var(--red)}
+.job-status-badge.queued{background:rgba(255,200,69,.15);color:var(--yellow)}
+.job-status-badge.partial{background:rgba(249,115,22,.15);color:#f97316}
+@keyframes pulse-badge{0%,100%{opacity:1}50%{opacity:.5}}
+.job-actions{display:flex;gap:4px}
+.jact{height:26px;padding:0 8px;border-radius:6px;border:1px solid var(--border);background:none;
+  color:var(--muted);font-size:11px;cursor:pointer;display:flex;align-items:center;
+  justify-content:center;transition:.15s;flex-shrink:0;white-space:nowrap}
+.jact:hover{border-color:var(--text);color:var(--text)}
+.jact.stop:hover{border-color:var(--red);color:var(--red)}
+.jact.pause:hover{border-color:var(--yellow);color:var(--yellow)}
+.jact.resume:hover{border-color:var(--green);color:var(--green)}
+.jact.rerun:hover{border-color:var(--green);color:var(--green)}
+.jact.copy:hover{border-color:var(--accent);color:var(--accent)}
+.jact.edit:hover{border-color:var(--yellow);color:var(--yellow)}
+.jact.del:hover{border-color:var(--red);color:var(--red)}
+.jdate{font-family:var(--mono);font-size:10px;color:var(--muted)}
+.jobs-pagination{display:flex;align-items:center;justify-content:center;gap:10px;
+  padding:10px 12px;border-top:1px solid var(--border);flex-shrink:0}
+.jpag-btn{padding:5px 14px;background:none;border:1px solid var(--border);border-radius:6px;
+  color:var(--muted);font-size:11px;cursor:pointer;transition:.15s;font-family:var(--font)}
+.jpag-btn:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+.jpag-btn:disabled{opacity:.35;cursor:default}
+.jpag-info{font-family:var(--mono);font-size:11px;color:var(--muted)}
+
+
+/* ── Create Metadata tab ── */
+.meta-dropzone{border:2px dashed var(--border);border-radius:12px;padding:36px 20px;
+  text-align:center;color:var(--muted);cursor:pointer;transition:all .2s;background:var(--s2)}
+.meta-dropzone:hover,.meta-dropzone.drag-over{border-color:var(--accent);
+  background:rgba(108,99,255,.08);color:var(--accent)}
+.meta-file-grid{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.meta-file-item{position:relative;width:84px;flex-shrink:0}
+.meta-file-thumb{width:84px;height:84px;object-fit:cover;border-radius:7px;
+  border:1px solid var(--border);display:block}
+.meta-file-name{font-size:9px;color:var(--muted);text-align:center;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:3px}
+.meta-file-rm{position:absolute;top:3px;right:3px;width:16px;height:16px;border-radius:50%;
+  background:var(--red);border:none;color:#fff;font-size:9px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;line-height:1;padding:0}
+.meta-result-box{background:rgba(61,220,132,.08);border:1px solid var(--green);
+  border-radius:10px;padding:16px;text-align:center;margin-top:12px}
+@keyframes toast-pop{0%{opacity:0}10%{opacity:1}80%{opacity:1}100%{opacity:0}}
+#toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:#1e1e30;color:var(--text);border:1px solid var(--accent);border-radius:8px;padding:9px 18px;font-size:13px;pointer-events:none;opacity:0;z-index:9999}
+#toast.show{animation:toast-pop 2.5s forwards}
+</style>
+</head>
+<body>
+
+<!-- Top bar -->
+<div class="topbar">
+  <div style="display:flex;flex-direction:column;gap:2px">
+    <div class="bot-badge">
+      <div class="bdot" id="bdot"></div>
+      <span id="botTxt">พร้อมใช้งาน</span>
+    </div>
+    <div id="dlStatusLine">⬇️ กำลังดาวน์โหลด (<span id="dlDone">0</span>/<span id="dlTotal">0</span>)</div>
+  </div>
+  <div class="logo" style="margin:0 auto">PromptPix</div>
+  <span style="font-family:var(--mono);font-size:10px;color:var(--muted)" id="topRight"></span>
+</div>
+
+<!-- Credits Modal -->
+<div class="credits-modal-bg" id="creditsModalBg" onclick="if(event.target===this)closeCreditsModal()">
+  <div class="credits-modal">
+    <h3>⚡ อัพเดท Fast Hours</h3>
+    <div>
+      <label>Fast Hours คงเหลือ (ดูจาก /info ใน Discord)</label>
+      <input type="number" id="cmFastHours" placeholder="เช่น 14.98" step="0.01" min="0">
+    </div>
+    <div>
+      <label>โหมดเริ่มต้น</label>
+      <div class="mode-toggle">
+        <button id="cmModeFast" onclick="selectMode('fast')">⚡ Fast</button>
+        <button id="cmModeRelax" onclick="selectMode('relax')">😌 Relax</button>
+      </div>
+    </div>
+    <div>
+      <label>แผน Subscription</label>
+      <select id="cmPlan">
+        <option value="">— ไม่ระบุ —</option>
+        <option value="Basic">Basic ($10/เดือน)</option>
+        <option value="Standard">Standard ($30/เดือน)</option>
+        <option value="Pro">Pro ($60/เดือน)</option>
+        <option value="Mega">Mega ($120/เดือน)</option>
+      </select>
+    </div>
+    <div class="credits-modal-hint">
+      💡 วิธีดูค่าจริง: เปิด Discord → ไปที่ channel MJ → พิมพ์ <strong>/info</strong><br>
+      MJ จะตอบกลับแบบ private (เฉพาะคุณเห็น) แสดง Fast Time Remaining
+    </div>
+    <div class="mbtns">
+      <button class="mbtn-cancel" onclick="closeCreditsModal()">ยกเลิก</button>
+      <button class="mbtn-go" onclick="saveCredits()">💾 บันทึก</button>
+    </div>
+  </div>
+</div>
+
+<!-- MJ status bar -->
+<div class="mjbar" id="mjbar">
+  <div class="mjdot" id="mjdot"></div>
+  <span style="color:var(--muted)">Midjourney:</span>
+  <strong id="mjTxt" style="color:var(--green)">กำลังตรวจสอบ...</strong>
+  <span id="mjIssue" style="color:var(--yellow);display:none"></span>
+  <div class="mj-credits" id="mjCreditsWidget">
+    <span style="color:var(--muted)">⚡</span>
+    <span class="mj-credits-val none" id="mjCreditsVal">—</span>
+    <span style="color:var(--muted);font-size:10px" id="mjCreditsPlan"></span>
+    <button class="mj-credits-edit" id="mjInfoRefreshBtn" onclick="fetchMjInfo()" title="ส่ง /info เพื่อดึง Fast Hours จาก MJ">🔄</button>
+    <button class="mj-credits-edit" onclick="openCreditsModal()" title="อัพเดท Fast Hours">✏️</button>
+    <button class="mj-mode-badge fast" id="mjModeBadge" onclick="toggleMode()" title="คลิกเพื่อสลับ Fast/Relax">Fast</button>
+  </div>
+  <span id="mjTime" style="color:var(--muted);margin-left:auto;font-size:10px"></span>
+</div>
+
+<div class="workspace">
+
+  <!-- ── Left sidebar ── -->
+  <nav class="leftsidebar">
+    <button class="stab" onclick="switchTab('jobs')" id="stab-jobs">🗂️ Jobs</button>
+    <button class="stab active" onclick="switchTab('prompt')" id="stab-prompt">✏️ Prompt</button>
+    <button class="stab" onclick="switchTab('gallery')" id="stab-gallery">🖼️ Gallery<span class="sbadge" id="galBadge"></span></button>
+    <button class="stab" onclick="switchTab('meta')" id="stab-meta">🏷️ Metadata</button>
+    <button class="stab" onclick="switchTab('log')" id="stab-log">📋 Log</button>
+    <div class="sidebar-divider"></div>
+    <button class="stab" onclick="switchTab('schedule')" id="stab-schedule">⏰ Schedule</button>
+    <div class="sidebar-divider"></div>
+    <div class="cal-sidebar-wrap">
+      <div style="font-size:9px;font-weight:700;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-bottom:8px;padding:0 2px">📅 Gallery</div>
+      <div class="gal-calendar">
+        <div class="gcal-header">
+          <button class="gcal-nav" onclick="gcalPrev()">←</button>
+          <span class="gcal-title" id="gcalTitle">—</span>
+          <button class="gcal-nav" onclick="gcalNext()">→</button>
+        </div>
+        <div class="gcal-grid" id="gcalGrid"></div>
+        <div class="gcal-legend">
+          <div class="gcal-leg-item"><span class="gcal-dot-new"></span>ยังไม่ Download</div>
+          <div class="gcal-leg-item"><span class="gcal-dot-dl"></span>Downloaded</div>
+        </div>
+        <div class="gcal-selected-info" id="gcalInfo">
+          <div id="gcalInfoText"></div>
+          <button class="gcal-jump-btn" id="gcalJumpBtn" onclick="gcalJumpToGallery()">ดูรูปใน Gallery →</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ── Content area ── -->
+  <div class="content">
+
+    <!-- ── JOBS panel ── -->
+    <div class="cpanel" id="cpanel-jobs">
+      <!-- Header -->
+      <div class="jobs-header">
+        <div>
+          <div class="jobs-title">🗂️ จัดการงาน Midjourney</div>
+          <div class="jobs-subtitle">สร้างและจัดการชุดคำสั่งสร้างภาพด้วย AI</div>
+        </div>
+        <button class="restart-bot-btn" id="restartBotBtn" onclick="restartBot()">🔄 Restart Bot</button>
+        <button class="new-job-btn" onclick="newJob()">+ เพิ่มงานใหม่</button>
+      </div>
+      <!-- List -->
+      <div class="jobs-list" id="jobsList">
+        <div class="empty">
+          <div class="empty-icon">🗂️</div>
+          <div class="empty-text">ยังไม่มีงาน<br><span style="font-size:10px;opacity:.6">กด <strong style="color:var(--green)">+ เพิ่มงานใหม่</strong> เพื่อเริ่ม</span></div>
+        </div>
+      </div>
+      <div class="jobs-pagination" id="jobsPagination" style="display:none">
+        <button class="jpag-btn" id="jpagPrev" onclick="jobsPageChange(-1)">← ก่อนหน้า</button>
+        <span class="jpag-info" id="jpagInfo"></span>
+        <button class="jpag-btn" id="jpagNext" onclick="jobsPageChange(1)">ถัดไป →</button>
+      </div>
+    </div>
+
+    <!-- ── PROMPT panel ── -->
+    <div class="cpanel active" id="cpanel-prompt">
+      <div class="cpanel-inner">
+        <!-- Left settings -->
+        <div class="cpanel-left">
+          <div class="cpanel-left-body">
+
+            <!-- Ratio -->
+            <div class="sec">
+              <div class="sec-t">📐 Aspect Ratio</div>
+              <div style="display:flex;gap:10px;align-items:flex-start">
+                <div style="flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:4px">
+                  <div id="ratioBox" style="border:2px dashed var(--accent);border-radius:5px;background:rgba(108,99,255,.08);transition:all .2s;width:48px;height:48px"></div>
+                  <span id="ratioLbl" style="font-family:var(--mono);font-size:10px;color:var(--accent);font-weight:600">1:1</span>
+                </div>
+                <div style="flex:1">
+                  <div style="display:flex;gap:3px;flex-wrap:wrap;margin-bottom:7px">
+                    <button class="ratio-preset sel" onclick="setPreset(this,1,1)">1:1</button>
+                    <button class="ratio-preset" onclick="setPreset(this,4,5)">4:5</button>
+                    <button class="ratio-preset" onclick="setPreset(this,3,4)">3:4</button>
+                    <button class="ratio-preset" onclick="setPreset(this,2,3)">2:3</button>
+                    <button class="ratio-preset" onclick="setPreset(this,9,16)">9:16</button>
+                    <button class="ratio-preset" onclick="setPreset(this,4,3)">4:3</button>
+                    <button class="ratio-preset" onclick="setPreset(this,3,2)">3:2</button>
+                    <button class="ratio-preset" onclick="setPreset(this,16,9)">16:9</button>
+                    <button class="ratio-preset" onclick="setPreset(this,21,9)">21:9</button>
+                  </div>
+                  <div style="margin-bottom:6px">
+                    <div style="display:flex;justify-content:space-between;margin-bottom:3px">
+                      <span style="font-size:10px;color:var(--muted)">Width</span>
+                      <span id="wv" style="font-family:var(--mono);font-size:10px;color:var(--accent)">1</span>
+                    </div>
+                    <input type="range" id="rw" min="1" max="16" value="1" oninput="onRatio()">
+                  </div>
+                  <div>
+                    <div style="display:flex;justify-content:space-between;margin-bottom:3px">
+                      <span style="font-size:10px;color:var(--muted)">Height</span>
+                      <span id="hv" style="font-family:var(--mono);font-size:10px;color:var(--accent)">1</span>
+                    </div>
+                    <input type="range" id="rh" min="1" max="16" value="1" oninput="onRatio()">
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- MJ Settings -->
+            <div class="sec">
+              <div class="sec-t">🎨 MJ Settings</div>
+              <div class="row2 field">
+                <div><label>Version</label>
+                  <select id="mjVer">
+                    <option value="">ไม่ระบุ</option>
+                    <option value="8.1" selected>v8.1 (ล่าสุด)</option>
+                    <option value="8">v8</option>
+                    <option value="7">v7</option>
+                    <option value="6.1">v6.1</option>
+                    <option value="6">v6</option>
+                    <option value="niji 6">Niji 6</option>
+                  </select>
+                </div>
+                <div><label>Speed</label>
+                  <select id="mjSpd">
+                    <option value="none" selected>ไม่กำหนด</option>
+                    <option value="relax">Relax</option>
+                    <option value="fast">Fast</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- Aesthetics -->
+            <div class="sec">
+              <div class="sec-t">✨ Aesthetics</div>
+              <div class="field">
+                <div style="display:flex;justify-content:space-between;margin-bottom:3px">
+                  <label style="margin:0">Stylize</label>
+                  <span id="stylizeVal" style="font-family:var(--mono);font-size:10px;color:var(--accent)">100</span>
+                </div>
+                <input type="range" id="stylize" min="0" max="1000" step="50" value="100" oninput="document.getElementById('stylizeVal').textContent=this.value">
+                <div class="hint">0 = ตามจริง, 100 = default, 1000 = artistic มาก</div>
+              </div>
+              <div class="field">
+                <div style="display:flex;justify-content:space-between;margin-bottom:3px">
+                  <label style="margin:0">Weirdness</label>
+                  <span id="weirdVal" style="font-family:var(--mono);font-size:10px;color:var(--accent)">0</span>
+                </div>
+                <input type="range" id="weird" min="0" max="3000" value="0" oninput="document.getElementById('weirdVal').textContent=this.value">
+                <div class="hint">0 = ปกติ, สูง = แปลกประหลาด</div>
+              </div>
+              <div class="field" style="margin-bottom:0">
+                <div style="display:flex;justify-content:space-between;margin-bottom:3px">
+                  <label style="margin:0">Variety (Chaos)</label>
+                  <span id="chaosVal" style="font-family:var(--mono);font-size:10px;color:var(--accent)">0</span>
+                </div>
+                <input type="range" id="chaos" min="0" max="100" value="0" oninput="document.getElementById('chaosVal').textContent=this.value">
+                <div class="hint">0 = สม่ำเสมอ, 100 = หลากหลายมาก</div>
+              </div>
+            </div>
+
+            <!-- Delay -->
+            <div class="sec" style="margin-bottom:0">
+              <div class="sec-t">⏱ หน่วงเวลาระหว่าง Prompt</div>
+              <div style="font-size:10px;color:var(--muted);margin-bottom:8px;line-height:1.5">
+                บอทจะรอเวลาสุ่มระหว่างช่วงนี้ก่อนส่ง prompt ถัดไป<br>เพื่อป้องกันการโดนแบนจาก Discord
+              </div>
+              <div class="row2">
+                <div class="field"><label>ต่ำสุด</label>
+                  <select id="dmin">
+                    <option value="0" selected>0 นาที</option>
+                    <option value="1">1 นาที</option>
+                    <option value="3">3 นาที</option>
+                    <option value="5">5 นาที</option>
+                    <option value="7">7 นาที</option>
+                    <option value="10">10 นาที</option>
+                    <option value="15">15 นาที</option>
+                    <option value="20">20 นาที</option>
+                    <option value="30">30 นาที</option>
+                  </select>
+                </div>
+                <div class="field" style="margin-bottom:0"><label>สูงสุด</label>
+                  <select id="dmax">
+                    <option value="0" selected>0 นาที</option>
+                    <option value="1">1 นาที</option>
+                    <option value="3">3 นาที</option>
+                    <option value="5">5 นาที</option>
+                    <option value="7">7 นาที</option>
+                    <option value="10">10 นาที</option>
+                    <option value="15">15 นาที</option>
+                    <option value="20">20 นาที</option>
+                    <option value="30">30 นาที</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field" style="margin-top:8px;margin-bottom:0">
+                <label>หยุดทุกกี่คำสั่ง (ไม่บังคับ)</label>
+                <input type="number" id="pause_every" min="1" placeholder="ไม่ใช้" style="width:100%">
+              </div>
+              <div class="field" style="margin-top:10px;margin-bottom:0">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:500">
+                  <input type="checkbox" id="autoDeleteDiscord" style="width:15px;height:15px;cursor:pointer">
+                  ลบคำสั่งออกจาก Discord หลังได้รูปแล้ว
+                </label>
+              </div>
+            </div>
+
+          </div><!-- end left-body -->
+
+          <!-- Run footer -->
+          <div class="run-footer">
+            <div class="prog-wrap"><div class="prog-bar" id="progBar"></div></div>
+            <button class="save-edit-btn" id="saveEditFooterBtn" onclick="saveJobEdit()">💾 บันทึกการแก้ไข</button>
+            <button class="cancel-edit-btn" id="cancelEditFooterBtn" onclick="cancelJobEdit()">✕ ยกเลิกการแก้ไข</button>
+            <button class="run-btn" id="runBtn" onclick="startBot()">🚀 เริ่มรัน Bot</button>
+          </div>
+        </div>
+
+        <!-- Right: Prompt input area -->
+        <div class="cpanel-right" style="background:var(--s2)">
+          <div style="padding:14px 16px;border-bottom:1px solid var(--border);background:var(--s1);flex-shrink:0">
+            <div style="font-size:12px;font-weight:700;margin-bottom:10px;color:var(--text)">✏️ Prompt</div>
+            <div class="mode-tabs">
+              <button class="mode-tab active" onclick="switchMode('manual')">พิมพ์เอง</button>
+              <button class="mode-tab" onclick="switchMode('ai-help')">AI สร้างคำสั่ง</button>
+            </div>
+          </div>
+
+          <!-- Edit mode banner -->
+          <div class="edit-mode-banner" id="editModeBanner">
+            <span>✏️ กำลังแก้ไข:</span>
+            <span class="emb-name" id="editModeJobName"></span>
+            <button class="emb-save" onclick="saveJobEdit()">💾 บันทึก</button>
+            <button class="emb-cancel" onclick="cancelJobEdit()">✕ ยกเลิก</button>
+          </div>
+
+          <!-- Prompt panels -->
+          <div style="flex:1;overflow-y:auto;padding:14px" id="promptArea">
+
+            <!-- Manual -->
+            <div class="mode-panel active" id="mp-manual">
+              <div class="row2 field" style="gap:8px">
+                <div style="flex:2">
+                  <label>ชื่อ Job <span style="color:var(--muted);font-size:10px">(ไม่บังคับ)</span></label>
+                  <input type="text" id="jobName" placeholder="เช่น: ชุดแมว cafe, Product White BG...">
+                </div>
+                <div style="flex:0 0 100px">
+                  <label>ทำซ้ำ (ครั้ง)</label>
+                  <input type="number" id="repeatCount" value="1" min="1" max="20" style="width:100%">
+                </div>
+              </div>
+              <div class="row2 field" style="gap:8px">
+                <div>
+                  <label>Prefix <span style="color:var(--muted);font-size:10px">(ไม่บังคับ)</span></label>
+                  <input type="text" id="prefix" placeholder="เช่น: product photo, white background,">
+                </div>
+                <div>
+                  <label>Negative <span style="color:var(--muted);font-size:10px">(ไม่ต้องพิมพ์ --no)</span></label>
+                  <input type="text" id="negative" placeholder="เช่น: blurry, text, watermark">
+                </div>
+              </div>
+              <div class="field">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                  <label style="margin:0">พิมพ์หรือวาง Prompt <span style="color:var(--muted);font-size:10px">(1 บรรทัด = 1 คำสั่ง)</span></label>
+                  <span id="promptCount" style="font-family:var(--mono);font-size:10px;color:var(--accent);background:rgba(108,99,255,.12);padding:2px 8px;border-radius:10px;display:none"></span>
+                </div>
+                <div class="prompt-bulk-wrap">
+                  <div class="pb-gutter" id="pbGutter"><span>1</span></div>
+                  <textarea id="promptBulk" rows="16" wrap="soft" placeholder="a cat drinking coffee in cafe, cinematic&#10;beautiful sunset over mountains, landscape&#10;ถ้วยกาแฟบนโต๊ะไม้ สไตล์มินิมอล&#10;..." oninput="syncPbGutter()" onscroll="syncPbGutter()"></textarea>
+                </div>
+                <div class="hint">รองรับภาษาไทย — AI แปลเป็นอังกฤษให้อัตโนมัติ | วางหลายบรรทัดได้เลย</div>
+              </div>
+              <div class="field" style="margin-bottom:0">
+                <label>พารามิเตอร์ MJ เพิ่มเติม <span style="color:var(--muted);font-size:10px">(ไม่บังคับ เช่น --seed 123 --tile)</span></label>
+                <input type="text" id="mjParams" placeholder="เช่น: --seed 123 --tile --quality 2">
+              </div>
+            </div>
+
+            <!-- AI สร้างคำสั่ง (unified) -->
+            <div class="mode-panel" id="mp-ai-help">
+
+              <!-- Sub-mode toggle -->
+              <div class="field" style="margin-bottom:12px">
+                <div style="display:flex;gap:6px">
+                  <button class="ai-sub-tab active" id="asub-describe" onclick="switchAiSubMode('describe')">✏️ อธิบายภาพ</button>
+                  <button class="ai-sub-tab" id="asub-image" onclick="switchAiSubMode('image')">📷 อัพโหลดรูปต้นแบบ</button>
+                  <button class="ai-sub-tab" id="asub-template" onclick="switchAiSubMode('template')">📝 Template</button>
+                </div>
+              </div>
+
+              <!-- Use-case selector -->
+              <div class="field">
+                <label>วัตถุประสงค์การใช้งาน <span style="color:var(--muted);font-size:10px">(ไม่บังคับ)</span></label>
+                <select id="aiUseCase">
+                  <option value="">— ไม่ระบุ —</option>
+                  <optgroup label="📸 ขายภาพ Stock">
+                    <option>ภาพทั่วไป/ไลฟ์สไตล์</option>
+                    <option>ภาพธุรกิจ/คนทำงาน</option>
+                    <option>ภาพอาหารและเครื่องดื่ม</option>
+                    <option>ภาพธรรมชาติ/ภูมิทัศน์</option>
+                    <option>ภาพเทคโนโลยี/นวัตกรรม</option>
+                  </optgroup>
+                  <optgroup label="👕 Print-on-Demand (POD)">
+                    <option>ลายเสื้อยืด/Apparel</option>
+                    <option>Wall Art/ภาพแขวนผนัง</option>
+                    <option>สติ๊กเกอร์/แพทช์ POD</option>
+                    <option>เคสโทรศัพท์</option>
+                    <option>ของที่ระลึก (แก้ว, กระเป๋า)</option>
+                  </optgroup>
+                  <optgroup label="🛒 E-commerce สินค้า">
+                    <option>สินค้าบนพื้นหลังขาว</option>
+                    <option>Lifestyle shot สินค้า</option>
+                    <option>งานแฮนด์เมด/Etsy style</option>
+                    <option>Mockup/แพ็คเกจจิ้ง</option>
+                  </optgroup>
+                  <optgroup label="📱 โซเชียลมีเดีย">
+                    <option>Instagram/Facebook Post</option>
+                    <option>Stories/Reels Thumbnail</option>
+                    <option>Pinterest</option>
+                    <option>LinkedIn/Professional</option>
+                  </optgroup>
+                  <optgroup label="🎬 คอนเทนต์ดิจิทัล">
+                    <option>YouTube Thumbnail</option>
+                    <option>Blog/Article Featured Image</option>
+                    <option>Podcast Cover</option>
+                    <option>สไลด์/Presentation</option>
+                  </optgroup>
+                  <optgroup label="🖨️ สิ่งพิมพ์">
+                    <option>ปกหนังสือ/E-book</option>
+                    <option>โปสเตอร์/ป้าย</option>
+                    <option>การ์ดอวยพร</option>
+                    <option>ปฏิทิน/Planner</option>
+                    <option>โบรชัวร์/Flyer</option>
+                  </optgroup>
+                  <optgroup label="💻 เว็บไซต์และแอป">
+                    <option>Hero Image/Banner</option>
+                    <option>Background/Pattern เว็บ</option>
+                    <option>Icon/UI Element</option>
+                    <option>Illustration ประกอบบทความ</option>
+                  </optgroup>
+                  <optgroup label="🎨 งานศิลปะและดิจิทัลอาร์ต">
+                    <option>Fine Art/Abstract</option>
+                    <option>Character/Illustration</option>
+                    <option>Pattern Design</option>
+                    <option>Logo Concept/Mascot</option>
+                  </optgroup>
+                  <optgroup label="🙂 ส่วนตัว">
+                    <option>Wallpaper Desktop/Mobile</option>
+                    <option>Profile Picture/Avatar</option>
+                    <option>Zoom Background</option>
+                  </optgroup>
+                  <optgroup label="💚 LINE Creators">
+                    <option>สติ๊กเกอร์ LINE</option>
+                    <option>อีโมจิ LINE</option>
+                  </optgroup>
+                </select>
+              </div>
+
+              <!-- Input: อธิบายภาพ -->
+              <div class="ai-sub-panel" id="asp-describe">
+                <div class="field">
+                  <label>อธิบายภาพที่ต้องการ</label>
+                  <textarea id="aiDescText" rows="3" placeholder="เช่น: แก้วกาแฟลาเต้บนโต๊ะไม้ มีควันลอย สไตล์มินิมอล"></textarea>
+                  <div class="hint">รองรับภาษาไทย — AI แปลและสร้าง prompt ให้อัตโนมัติ</div>
+                </div>
+              </div>
+
+              <!-- Input: อัพโหลดรูปต้นแบบ -->
+              <div class="ai-sub-panel" id="asp-image" style="display:none">
+                <div class="field">
+                  <label>อัพโหลดรูปต้นแบบ</label>
+                  <div id="aiImgDropzone" style="border:2px dashed var(--border);border-radius:8px;padding:20px;text-align:center;cursor:pointer;transition:border-color .2s" onclick="document.getElementById('aiRefImg').click()" ondragover="event.preventDefault();this.style.borderColor='var(--accent)'" ondragleave="this.style.borderColor='var(--border)'" ondrop="handleImgDrop(event)">
+                    <div id="aiImgPlaceholder" style="color:var(--muted);font-size:12px">คลิกหรือลากรูปมาวางที่นี่<br><span style="font-size:10px">JPG, PNG, WEBP (max 10MB)</span></div>
+                    <img id="aiImgPreview" style="display:none;max-height:160px;max-width:100%;border-radius:6px;margin-top:8px">
+                  </div>
+                  <input type="file" id="aiRefImg" accept="image/*" style="display:none" onchange="onRefImgChange(event)">
+                  <div class="hint">AI จะวิเคราะห์รูปแล้วสร้าง Midjourney prompt ที่คล้ายกัน</div>
+                </div>
+              </div>
+
+              <!-- Input: Template -->
+              <div class="ai-sub-panel" id="asp-template" style="display:none">
+                <div class="field">
+                  <label>Template (ใส่ [ ] ตรงที่ให้ AI เติม)</label>
+                  <textarea id="aiHelpTpl" rows="3" placeholder="เช่น: A [style] product on [color] background, studio lighting"></textarea>
+                  <div class="hint">AI จะสุ่มเติมคำใน [ ] ทุกครั้งที่รัน</div>
+                </div>
+              </div>
+
+              <!-- Extra detail -->
+              <div class="field">
+                <label>รายละเอียดเพิ่มเติม <span style="color:var(--muted);font-size:10px">(ไม่บังคับ)</span></label>
+                <textarea id="aiExtraDetail" rows="2" placeholder="เช่น: โทนสีอบอุ่น, ไม่มีคน, สไตล์ญี่ปุ่น, ความละเอียดสูง"></textarea>
+              </div>
+
+              <!-- MJ extra params -->
+              <div class="field">
+                <label>พารามิเตอร์ MJ เพิ่มเติม <span style="color:var(--muted);font-size:10px">(ไม่บังคับ เช่น --seed 123 --tile)</span></label>
+                <input type="text" id="mjParamsAi" placeholder="เช่น: --seed 123 --tile --quality 2">
+              </div>
+
+              <!-- Count + Generate -->
+              <div class="row2 field">
+                <div><label>จำนวน prompt</label><input type="number" id="aiCount" value="10" min="1" max="100"></div>
+              </div>
+              <button class="ai-gen-btn" id="aiGenBtn" onclick="genAiPrompts()">✨ สร้าง Prompt</button>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── SCHEDULE panel ── -->
+    <div class="cpanel" id="cpanel-schedule" style="overflow-y:auto">
+      <div style="max-width:500px;padding:20px">
+        <div class="sec-t" style="margin-bottom:12px">⏰ กำหนดช่วงเวลารัน Bot</div>
+        <p style="font-size:12px;color:var(--muted);margin-bottom:16px;line-height:1.6">Bot จะรันอัตโนมัติตามเวลาที่กำหนด ไม่ต้องกด Start เอง (ต้องเปิด browser ค้างไว้)</p>
+        <div class="tog-row field">
+          <span>เปิดใช้ Time Scheduler</span>
+          <label class="tog"><input type="checkbox" id="schedOn" onchange="toggleSched()"><span class="tog-sl"></span></label>
+        </div>
+        <div id="schedOpts" style="display:none">
+          <div class="field">
+            <label>เพิ่มช่วงเวลา <span id="slotCount" style="color:var(--muted);font-family:var(--mono)">(0/5)</span></label>
+            <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px">
+              <input type="time" id="tsStart" value="09:00" style="flex:1">
+              <span style="color:var(--muted);font-size:11px">ถึง</span>
+              <input type="time" id="tsEnd" value="12:00" style="flex:1">
+              <button onclick="addSlot()" style="padding:7px 12px;background:rgba(108,99,255,.2);border:1px solid var(--accent);border-radius:6px;color:var(--accent);font-size:11px;cursor:pointer;white-space:nowrap;font-family:var(--font)">+ เพิ่ม</button>
+            </div>
+            <div class="time-slots" id="tsSlots"><span style="font-size:11px;color:var(--muted)">ยังไม่มีช่วงเวลา</span></div>
+          </div>
+          <div class="field">
+            <label>วันที่รัน</label>
+            <div style="display:flex;gap:5px;flex-wrap:wrap">
+              <div class="day-chip on" onclick="toggleDay(this,'Mon')">จันทร์</div>
+              <div class="day-chip on" onclick="toggleDay(this,'Tue')">อังคาร</div>
+              <div class="day-chip on" onclick="toggleDay(this,'Wed')">พุธ</div>
+              <div class="day-chip on" onclick="toggleDay(this,'Thu')">พฤหัส</div>
+              <div class="day-chip on" onclick="toggleDay(this,'Fri')">ศุกร์</div>
+              <div class="day-chip" onclick="toggleDay(this,'Sat')">เสาร์</div>
+              <div class="day-chip" onclick="toggleDay(this,'Sun')">อาทิตย์</div>
+            </div>
+          </div>
+          <div id="schedInfo" style="padding:10px;background:var(--s2);border-radius:8px;font-family:var(--mono);font-size:11px;color:var(--muted)">
+            กำลังรอเวลาที่กำหนด...
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+
+    <!-- ── LOG panel ── -->
+    <div class="cpanel" id="cpanel-log">
+      <div class="statsbar">
+        <span class="stat">คิว: <strong id="stTotal">0</strong></span>
+        <span class="stat">เสร็จ: <strong id="stDone">0</strong></span>
+        <span class="stat">Gallery: <strong id="stGal">0</strong></span>
+      </div>
+      <div class="logarea" id="logArea">
+        <div class="empty">
+          <div class="empty-icon">🤖</div>
+          <div class="empty-text">ไปที่ <strong style="color:var(--accent)">Prompt</strong><br>เพิ่ม prompt แล้วกดรัน Bot</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── GALLERY panel ── -->
+    <div class="cpanel" id="cpanel-gallery">
+      <div class="gal-toolbar">
+        <!-- Row 1: controls -->
+        <div class="gal-tb-row">
+          <select class="gal-ctrl-sel" id="galFilterSel" onchange="onGalFilter()">
+            <option value="all">แสดงทั้งหมด</option>
+            <option value="new">ยังไม่ได้ Download</option>
+            <option value="failed">ดาวน์โหลดล้มเหลว</option>
+          </select>
+          <button class="gal-ctrl" id="galPrevBtn" onclick="galPrev()">←</button>
+          <span class="gal-page-info" id="galPageInfo">—</span>
+          <button class="gal-ctrl" id="galNextBtn" onclick="galNext()">→</button>
+          <button class="gal-ctrl" onclick="galZoomOut()" title="ซูมออก">🔍−</button>
+          <button class="gal-ctrl" onclick="galZoomIn()" title="ซูมอิน">🔍+</button>
+          <button class="gal-ctrl" onclick="reloadGallery()" title="Reload">🔄</button>
+        </div>
+        <!-- Row 1b: day chips -->
+        <div class="gal-tb-row" id="galDayChipsRow" style="flex-wrap:wrap;gap:4px;min-height:0"></div>
+        <!-- Row 2: summary + download -->
+        <div class="gal-tb-row">
+          <span class="gal-summary" id="galSummary">แสดง 0/0 | เลือก 0 | ✓ 0</span>
+          <button class="gal-ctrl" id="selFailedBtn" onclick="selectFailed()" style="display:none;border-color:var(--red);color:var(--red)" title="เลือกรูปที่ล้มเหลวทั้งหมด">⚠ เลือกที่ล้มเหลว</button>
+          <button class="gal-ctrl" id="discordDelBtn" onclick="deleteDiscordSelected()" disabled>🔒 ลบงานออกจาก Discord</button>
+          <button class="dl-btn" id="dlBtn" onclick="openModal()" disabled>⬇ Download ที่เลือก</button>
+        </div>
+      </div>
+      <div class="galscroll" id="galGrid">
+        <div class="empty">
+          <div class="empty-icon">🖼️</div>
+          <div class="empty-text">รูปจาก Midjourney<br>จะแสดงที่นี่อัตโนมัติ<br><span style="font-size:10px;opacity:.6">คลิกรูปเพื่อขยาย • คลิก ☐ เพื่อเลือก</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── CREATE METADATA panel ── -->
+    <div class="cpanel" id="cpanel-meta">
+      <!-- Header -->
+      <div class="jobs-header">
+        <div>
+          <div class="jobs-title">🏷️ Create Metadata</div>
+          <div class="jobs-subtitle">สร้าง Title / Description / Keywords + ฝัง EXIF พร้อมบันทึก</div>
+        </div>
+        <button class="gal-ctrl" onclick="metaReset()">🔄 รีเซ็ต</button>
+      </div>
+
+      <!-- Scrollable content -->
+      <div class="galscroll" style="padding:16px;display:flex;flex-direction:column;gap:0">
+
+        <!-- Drop zone -->
+        <div id="metaDropzone" class="meta-dropzone"
+             onclick="document.getElementById('metaFileInput').click()"
+             ondragover="metaDragOver(event)" ondragleave="metaDragLeave(event)" ondrop="metaDrop(event)">
+          <div style="font-size:32px;opacity:.25;margin-bottom:10px">📁</div>
+          <div style="font-size:13px;font-weight:700;margin-bottom:4px">ลากรูปมาวางที่นี่</div>
+          <div style="font-size:11px">หรือคลิกเพื่อเลือกไฟล์ · รองรับ JPEG / PNG</div>
+        </div>
+        <input type="file" id="metaFileInput" multiple accept=".jpg,.jpeg,.png" style="display:none"
+               onchange="metaFilePicked(this.files)">
+
+        <!-- File grid -->
+        <div id="metaFileGrid" class="meta-file-grid"></div>
+        <div id="metaFileCount" style="font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:6px;display:none"></div>
+
+        <!-- Add more button (shows after first upload) -->
+        <div id="metaAddMoreRow" style="margin-top:8px;display:none">
+          <button class="add-btn" onclick="document.getElementById('metaFileInput').click()">+ เพิ่มรูปอีก</button>
+        </div>
+
+        <!-- Settings -->
+        <div id="metaSettings" style="margin-top:18px;display:none">
+          <div class="sec-t" style="margin-bottom:10px">ตั้งค่า</div>
+
+          <div class="field">
+            <label>จำนวน Keywords</label>
+            <div class="mode-tabs" style="width:220px;margin-bottom:0">
+              <button class="mode-tab active" id="metaKwBtn25" onclick="setMetaKw(25,this)">25</button>
+              <button class="mode-tab" id="metaKwBtn30" onclick="setMetaKw(30,this)">30</button>
+              <button class="mode-tab" id="metaKwBtn40" onclick="setMetaKw(40,this)">40</button>
+              <button class="mode-tab" id="metaKwBtn50" onclick="setMetaKw(50,this)">50</button>
+            </div>
+          </div>
+
+          <div class="field" style="margin-top:10px">
+            <label>ความยาว AI Title — <span id="metaTitleLenVal">70</span> ตัวอักษร</label>
+            <input type="range" id="metaTitleLen" min="70" max="250" step="10" value="70"
+              style="width:100%;accent-color:var(--accent)"
+              oninput="document.getElementById('metaTitleLenVal').textContent=this.value">
+            <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-top:2px">
+              <span>70</span><span>160</span><span>250</span>
+            </div>
+          </div>
+
+          <div class="tog-row" style="margin-top:10px">
+            <span style="font-size:12px">ตัดพื้นหลัง <span style="font-size:10px;color:var(--muted)">(→ PNG)</span></span>
+            <label class="tog"><input type="checkbox" id="metaRemoveBg"><span class="tog-sl"></span></label>
+          </div>
+
+        </div>
+
+        <!-- Start button -->
+        <div id="metaStartRow" style="margin-top:16px;display:none">
+          <button class="run-btn" id="metaStartBtn" onclick="startMetaPipeline()">✨ สร้าง Metadata</button>
+        </div>
+
+        <!-- Progress -->
+        <div id="metaProgressSection" style="margin-top:16px;display:none">
+          <div class="prog-wrap" style="height:4px;margin-bottom:6px">
+            <div class="prog-bar" id="metaProgBar"></div>
+          </div>
+          <div style="font-family:var(--mono);font-size:11px;color:var(--muted);text-align:center;margin-bottom:10px" id="metaProgText">0 / 0</div>
+          <div class="logarea" id="metaLogArea"
+               style="max-height:220px;background:var(--s1);border-radius:8px;border:1px solid var(--border);padding:8px;overflow-y:auto"></div>
+        </div>
+
+        <!-- Result -->
+        <div id="metaResultSection" style="display:none">
+          <div class="meta-result-box">
+            <div style="font-size:24px;margin-bottom:6px">🎉</div>
+            <div style="font-weight:700;font-size:13px;color:var(--green);margin-bottom:4px">เสร็จสมบูรณ์!</div>
+            <div id="metaResultMsg" style="font-size:11px;color:var(--muted)"></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </div><!-- end content -->
+
+</div><!-- end workspace -->
+
+<!-- Lightbox -->
+<div class="lightbox-wrap" id="lightboxWrap" onclick="if(event.target===this)closeLightbox()">
+  <button class="lb-close" onclick="closeLightbox()">✕</button>
+  <button class="lb-nav lb-prev" onclick="lbNav(-1)">‹</button>
+  <button class="lb-nav lb-next" onclick="lbNav(1)">›</button>
+  <div class="lightbox">
+    <img class="lb-img" id="lbImg" src="" alt="">
+    <div class="lb-info" id="lbInfo"></div>
+    <button id="lbCheckBtn" class="lb-check-btn" onclick="lbToggleSel()"><span id="lbCheckIcon">☐</span> เลือกรูปนี้</button>
+  </div>
+</div>
+
+<!-- Download Modal -->
+<div class="overlay" id="dlOverlay">
+  <div class="modal" style="width:420px">
+    <h3>⬇ Download & Process</h3>
+    <div class="mdesc" id="mdesc" style="margin-bottom:12px"></div>
+    <div id="dlForm">
+      <div class="tog-row" style="margin-bottom:6px">
+        <span style="font-size:12px">Upscale 4x + Metadata</span>
+        <label class="tog"><input type="checkbox" id="dlUp" checked onchange="toggleDlMeta()"><span class="tog-sl"></span></label>
+      </div>
+      <div class="tog-row" style="margin-bottom:6px">
+        <span style="font-size:12px">Remove Background <span id="rbFmtHint" style="font-size:10px;color:var(--muted);display:none">→ PNG เท่านั้น</span></span>
+        <label class="tog"><input type="checkbox" id="dlRb" onchange="onRbChange()"><span class="tog-sl"></span></label>
+      </div>
+      <div class="tog-row" style="margin-bottom:6px" id="dlFmtRow">
+        <span style="font-size:12px">รูปแบบไฟล์</span>
+        <div class="mode-tabs" style="margin-bottom:0;width:160px">
+          <button class="mode-tab active" id="fmtBtnJpeg" onclick="setFmt('jpeg',this)">JPEG</button>
+          <button class="mode-tab" id="fmtBtnPng" onclick="setFmt('png',this)">PNG</button>
+          <button class="mode-tab" id="fmtBtnBoth" onclick="setFmt('both',this)">JPEG+PNG</button>
+        </div>
+      </div>
+      <input type="hidden" id="dlFormat" value="jpeg">
+      <div id="dlMetaOpts" style="padding:8px 0 8px 0;border-top:1px solid var(--border);margin-bottom:8px">
+        <div class="field" style="margin-bottom:6px">
+          <label>จำนวน Keywords</label>
+          <select id="dlKw">
+            <option value="25">25 คำ</option>
+            <option value="40" selected>40 คำ (แนะนำ)</option>
+            <option value="60">60 คำ</option>
+          </select>
+        </div>
+        <div class="field" style="margin-bottom:0">
+          <label>ความยาวชื่อไฟล์ (AI Title) — <span id="dlTitleLenVal">200</span> ตัวอักษร</label>
+          <input type="range" id="dlTitleLen" min="70" max="250" step="10" value="200"
+            style="width:100%;accent-color:var(--accent)"
+            oninput="document.getElementById('dlTitleLenVal').textContent=this.value">
+          <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-top:2px">
+            <span>70</span><span>160</span><span>250</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="mresult" id="mresult" style="display:none;margin-top:10px"></div>
+    <div class="mbtns" id="mbtns" style="margin-top:14px">
+      <button class="mbtn-cancel" onclick="closeModal()">ยกเลิก</button>
+      <button class="mbtn-go" onclick="doDownload()">เริ่ม Process</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let selectedRatios=['1:1'], gallery=[], mode='manual', slots=[], days=new Set(['Mon','Tue','Wed','Thu','Fri']);
+let lastBotSt={}, jobsCache=[], jobsPage=0;
+const JOBS_PER_PAGE=10;
+
+
+
+function syncPbGutter(){
+  const ta=document.getElementById('promptBulk');
+  const g=document.getElementById('pbGutter');
+  if(!g||!ta) return;
+  const allLines=ta.value.split('\n');
+  let end=allLines.length;
+  while(end>1 && allLines[end-1].trim()==='') end--;
+  const lines=allLines.slice(0,end);
+  const LH=16;
+  const cs=getComputedStyle(ta);
+  let mirror=document.getElementById('_pbMirror');
+  if(!mirror){
+    mirror=document.createElement('div');
+    mirror.id='_pbMirror';
+    mirror.style.cssText='position:fixed;top:-9999px;left:-9999px;visibility:hidden;overflow:hidden;white-space:pre-wrap;word-break:break-word;box-sizing:border-box;';
+    document.body.appendChild(mirror);
+  }
+  mirror.style.width=ta.clientWidth+'px';
+  mirror.style.fontFamily=cs.fontFamily;
+  mirror.style.fontSize=cs.fontSize;
+  mirror.style.lineHeight=cs.lineHeight;
+  mirror.style.padding=`${cs.paddingTop} ${cs.paddingRight} 0 ${cs.paddingLeft}`;
+  let h='';
+  for(let i=0;i<lines.length;i++){
+    mirror.textContent=lines[i]||' ';
+    const rows=Math.max(1,Math.round(mirror.clientHeight/LH));
+    h+=`<span style="height:${rows*LH}px">${i+1}</span>`;
+  }
+  if(!lines.length) h='<span style="height:16px">1</span>';
+  g.innerHTML=h;
+  void g.offsetHeight;
+  const diff=ta.scrollHeight-g.scrollHeight;
+  if(diff>0){const sp=document.createElement('span');sp.style.cssText=`display:block;height:${diff}px`;g.appendChild(sp);}
+  void g.offsetHeight;
+  g.scrollTop=ta.scrollTop;
+  const badge=document.getElementById('promptCount');
+  if(badge){
+    if(lines.length>0){
+      badge.textContent=`${lines.length} prompt${lines.length>1?'s':''}`;
+      badge.style.display='';
+    }else{
+      badge.style.display='none';
+    }
+  }
+}
+
+
+window.onload=()=>{
+  onRatio();
+  syncPbGutter();
+  fetch('/api/gallery/clear_selection',{method:'POST'});
+  switchTab(localStorage.getItem('activeTab')||'prompt');
+  loadSchedState();
+  setInterval(pollStatus,3000);
+  setInterval(pollLogs,2000);
+  setInterval(pollMj,30000);
+  setInterval(pollCredits,15000);
+  setInterval(checkSched,60000);
+  setInterval(()=>{ if(document.getElementById('cpanel-jobs').classList.contains('active')) fetchJobs(); },5000);
+  setInterval(updateGalCount,30000);
+  pollStatus(); pollMj(); pollLogs(); pollCredits();
+  gcalInit();
+};
+
+// ══ Sidebar tabs ══
+function switchTab(name){
+  if(name!=='prompt' && document.getElementById('cpanel-prompt')?.classList.contains('active')){
+    newJob(false);
+  }
+  localStorage.setItem('activeTab',name);
+  document.querySelectorAll('.stab').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('.cpanel').forEach(p=>p.classList.remove('active'));
+  document.getElementById(`stab-${name}`)?.classList.add('active');
+  document.getElementById(`cpanel-${name}`)?.classList.add('active');
+  if(name==='gallery') pollGallery();
+  if(name==='jobs')    fetchJobs();
+}
+
+// ══ Ratio ══
+function updateRatioDisplay(){
+  const b=document.getElementById('ratioBox'), mx=48;
+  if(selectedRatios.length===1){
+    const [w,h]=selectedRatios[0].split(':').map(Number);
+    document.getElementById('rw').value=w;
+    document.getElementById('rh').value=h;
+    document.getElementById('wv').textContent=w;
+    document.getElementById('hv').textContent=h;
+    document.getElementById('ratioLbl').textContent=selectedRatios[0];
+    if(w>=h){b.style.width=mx+'px';b.style.height=Math.round(mx*h/w)+'px';}
+    else{b.style.height=mx+'px';b.style.width=Math.round(mx*w/h)+'px';}
+  } else {
+    document.getElementById('ratioLbl').textContent=`🎲 Random (${selectedRatios.length})`;
+    b.style.width=mx+'px'; b.style.height=mx+'px';
+  }
+}
+function onRatio(){
+  const w=+document.getElementById('rw').value, h=+document.getElementById('rh').value;
+  selectedRatios=[`${w}:${h}`];
+  document.getElementById('wv').textContent=w;
+  document.getElementById('hv').textContent=h;
+  document.getElementById('ratioLbl').textContent=`${w}:${h}`;
+  const b=document.getElementById('ratioBox'), mx=48;
+  if(w>=h){b.style.width=mx+'px';b.style.height=Math.round(mx*h/w)+'px';}
+  else{b.style.height=mx+'px';b.style.width=Math.round(mx*w/h)+'px';}
+  document.querySelectorAll('.ratio-preset').forEach(x=>x.classList.remove('sel'));
+}
+function setPreset(el,w,h){
+  const r=`${w}:${h}`;
+  if(el.classList.contains('sel')){
+    if(selectedRatios.length>1){
+      el.classList.remove('sel');
+      selectedRatios=selectedRatios.filter(x=>x!==r);
+      updateRatioDisplay();
+    }
+  } else {
+    el.classList.add('sel');
+    if(!selectedRatios.includes(r)) selectedRatios.push(r);
+    updateRatioDisplay();
+  }
+}
+
+// ══ Prompt mode ══
+function switchMode(m){
+  mode=m;
+  document.querySelectorAll('.mode-tab').forEach((t,i)=>t.classList.toggle('active',['manual','ai-help'][i]===m));
+  document.querySelectorAll('.mode-panel').forEach(p=>p.classList.remove('active'));
+  document.getElementById(`mp-${m}`).classList.add('active');
+}
+
+
+
+// ══ Build prompt ══
+function buildPrompt(text){
+  const pfx=document.getElementById('prefix').value.trim();
+  const ver=document.getElementById('mjVer').value;
+  const spd=document.getElementById('mjSpd').value;
+  const neg=document.getElementById('negative').value.trim();
+  const stylize=document.getElementById('stylize').value;
+  const weird=document.getElementById('weird').value;
+  const chaos=document.getElementById('chaos').value;
+  const extra=[document.getElementById('mjParams')?.value||'',document.getElementById('mjParamsAi')?.value||''].map(s=>s.trim()).filter(Boolean).join(' ');
+  let p=pfx?`${pfx} ${text}`:text;
+  const _r=selectedRatios.length>1?selectedRatios[Math.floor(Math.random()*selectedRatios.length)]:selectedRatios[0];
+  p+=` --ar ${_r}`;
+  if(ver==='niji 6') p+=' --niji 6'; else if(ver) p+=` --v ${ver}`;
+  if(spd==='relax') p+=' --relax';
+  else if(spd==='fast') p+=' --fast';
+  if(neg) p+=` --no ${neg}`;
+  if(+stylize!==100) p+=` --stylize ${stylize}`;
+  if(+weird>0)       p+=` --weird ${weird}`;
+  if(+chaos>0)       p+=` --chaos ${chaos}`;
+  if(extra)          p+=` ${extra}`;
+  return p;
+}
+function collectJobs(){
+  const jobs=[];
+  const repeat=Math.max(1,parseInt(document.getElementById('repeatCount')?.value||'1'));
+  const lines=document.getElementById('promptBulk').value.split('\n').map(l=>l.trim()).filter(l=>l);
+  for(const line of lines)
+    for(let r=0;r<repeat;r++) jobs.push({prompt:buildPrompt(line)});
+  return jobs;
+}
+
+// ══ AI Generate ══
+let aiSubMode='describe';
+let aiRefImgB64='';
+
+function switchAiSubMode(m){
+  aiSubMode=m;
+  document.querySelectorAll('.ai-sub-tab').forEach(b=>b.classList.remove('active'));
+  document.getElementById(`asub-${m}`).classList.add('active');
+  document.querySelectorAll('.ai-sub-panel').forEach(p=>p.style.display='none');
+  document.getElementById(`asp-${m}`).style.display='block';
+}
+
+function onRefImgChange(e){
+  const file=e.target.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=ev=>{
+    aiRefImgB64=ev.target.result.split(',')[1];
+    document.getElementById('aiImgPreview').src=ev.target.result;
+    document.getElementById('aiImgPreview').style.display='block';
+    document.getElementById('aiImgPlaceholder').style.display='none';
+    document.getElementById('aiImgDropzone').style.borderColor='var(--accent)';
+  };
+  reader.readAsDataURL(file);
+}
+
+function handleImgDrop(e){
+  e.preventDefault();
+  document.getElementById('aiImgDropzone').style.borderColor='var(--border)';
+  const file=e.dataTransfer.files[0];
+  if(!file||!file.type.startsWith('image/')) return;
+  const dt=new DataTransfer(); dt.items.add(file);
+  document.getElementById('aiRefImg').files=dt.files;
+  onRefImgChange({target:{files:[file]}});
+}
+
+function newJob(goToPromptTab=true){
+  document.getElementById('jobName').value='';
+  document.getElementById('prefix').value='';
+  document.getElementById('negative').value='';
+  document.getElementById('promptBulk').value='';
+  document.getElementById('repeatCount').value='1';
+  if(document.getElementById('mjParams')) document.getElementById('mjParams').value='';
+  syncPbGutter();
+  document.getElementById('aiHelpTpl').value='';
+  document.getElementById('aiDescText').value='';
+  document.getElementById('aiExtraDetail').value='';
+  document.getElementById('mjParamsAi').value='';
+  aiRefImgB64='';
+  const prev=document.getElementById('aiImgPreview');
+  prev.style.display='none'; prev.src='';
+  document.getElementById('aiImgPlaceholder').style.display='block';
+  document.getElementById('aiImgDropzone').style.borderColor='var(--border)';
+  document.getElementById('aiRefImg').value='';
+  cancelJobEdit();
+  switchMode('manual');
+  if(goToPromptTab) switchTab('prompt');
+}
+
+async function genAiPrompts(){
+  const btn=document.getElementById('aiGenBtn');
+  const use_case=document.getElementById('aiUseCase').value;
+  const extra=document.getElementById('aiExtraDetail').value.trim();
+  const count=+document.getElementById('aiCount').value;
+  let payload={use_case,extra,count};
+
+  if(aiSubMode==='describe'){
+    const desc=document.getElementById('aiDescText').value.trim();
+    if(!desc){alert('กรุณาอธิบายภาพที่ต้องการ');return;}
+    payload={...payload,mode:'describe',description:desc};
+  } else if(aiSubMode==='image'){
+    if(!aiRefImgB64){alert('กรุณาอัพโหลดรูปต้นแบบ');return;}
+    payload={...payload,mode:'image-ref',image:aiRefImgB64};
+  } else {
+    const tpl=document.getElementById('aiHelpTpl').value.trim();
+    if(!tpl){alert('กรุณาใส่ template');return;}
+    payload={...payload,mode:'ai-help',template:tpl};
+  }
+
+  btn.innerHTML='<span class="spin">⚙️</span> กำลังสร้าง...'; btn.disabled=true; btn.classList.add('loading');
+  try{
+    const r=await fetch('/api/generate_prompts',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(payload)});
+    const d=await r.json();
+    if(d.error){alert('Error: '+d.error);return;}
+    document.getElementById('promptBulk').value=d.prompts.join('\n');
+    switchMode('manual');
+    requestAnimationFrame(syncPbGutter);
+  }catch(e){alert('Error: '+e);}
+  btn.innerHTML='✨ สร้าง Prompt'; btn.disabled=false; btn.classList.remove('loading');
+}
+
+// ══ Bot ══
+function collectSettings(){
+  return {
+    prefix:    document.getElementById('prefix').value.trim(),
+    negative:  document.getElementById('negative').value.trim(),
+    mj_params: (document.getElementById('mjParams')?.value||'').trim(),
+    ratio: selectedRatios[0],
+    ratios: selectedRatios,
+    mj_ver:    document.getElementById('mjVer').value,
+    mj_spd:    document.getElementById('mjSpd').value,
+    stylize:   +document.getElementById('stylize').value,
+    weird:     +document.getElementById('weird').value,
+    chaos:     +document.getElementById('chaos').value,
+    repeat:    Math.max(1,parseInt(document.getElementById('repeatCount')?.value||'1')),
+    delay_min: +document.getElementById('dmin').value,
+    delay_max: +document.getElementById('dmax').value,
+    pause_every: +document.getElementById('pause_every').value || 0,
+  };
+}
+
+async function startBot(silent=false){
+  const jobs=collectJobs();
+  if(!jobs.length){if(!silent) showToast('กรุณาเพิ่ม prompt ก่อน');return;}
+  const rawText=document.getElementById('promptBulk').value.trim();
+  const jobName=(document.getElementById('jobName')?.value||'').trim();
+  const settings=collectSettings();
+  if(settings.delay_min > settings.delay_max){
+    [settings.delay_min, settings.delay_max] = [settings.delay_max, settings.delay_min];
+  }
+  clearLog();
+  switchTab('log');
+  const autoDelete=document.getElementById('autoDeleteDiscord')?.checked||false;
+  const r=await fetch('/api/bot/start',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({jobs,raw_text:rawText,job_name:jobName,settings,
+      delay_min:settings.delay_min,delay_max:settings.delay_max,pause_every:settings.pause_every,
+      auto_delete_discord:autoDelete})});
+  if(r.ok){
+    const d=await r.json();
+    if(d.queued){
+      const btn=document.getElementById('runBtn');
+      const orig=btn.textContent;
+      btn.textContent='📋 เพิ่มคิวแล้ว!';
+      setTimeout(()=>btn.textContent=orig,2500);
+      switchTab('jobs');
+    } else {
+      switchTab('log');
+    }
+    newJob(false);
+  }
+}
+async function stopBot(){
+  await fetch('/api/bot/stop',{method:'POST'});
+}
+
+// ══ Poll ══
+async function pollStatus(){
+  try{
+    const d=await(await fetch('/api/bot/status')).json();
+    lastBotSt=d;
+    const dot=document.getElementById('bdot'), txt=document.getElementById('botTxt');
+    if(d.running){
+      dot.className='bdot yellow'; txt.style.color='var(--yellow)';
+      if(d.paused){ txt.textContent='⏸️ หยุดชั่วคราว...'; }
+      else if(d.current?.startsWith('⏸')){ txt.textContent=d.current; }
+      else{ txt.textContent=d.current?`รัน: ${d.current.substring(0,40)}...`:'กำลังทำงาน...'; }
+    } else if(d.stopped_reason){
+      dot.className='bdot'; dot.style.background='var(--red)'; dot.style.boxShadow='0 0 5px var(--red)';
+      txt.style.color='var(--red)'; txt.textContent=`หยุด: ${d.stopped_reason.substring(0,50)}`;
+    } else {
+      dot.className='bdot'; dot.style.background=''; dot.style.boxShadow='';
+      txt.style.color='var(--green)'; txt.textContent='พร้อมใช้งาน';
+    }
+    const pct=d.total>0?(d.done/d.total)*100:0;
+    document.getElementById('progBar').style.width=pct+'%';
+    document.getElementById('stTotal').textContent=d.total||0;
+    document.getElementById('stDone').textContent=d.done||0;
+    updateGalCount();
+    // refresh jobs panel if visible or bot is running (to keep progress live)
+    if(d.running || document.getElementById('cpanel-jobs').classList.contains('active')) fetchJobs();
+  }catch(e){}
+}
+async function pollMj(){
+  try{
+    const d=await(await fetch('/api/mj_status')).json();
+    const bar=document.getElementById('mjbar'), dot=document.getElementById('mjdot');
+    const txt=document.getElementById('mjTxt'), iss=document.getElementById('mjIssue');
+    if(d.ok){
+      bar.className='mjbar'; dot.className='mjdot';
+      txt.style.color='var(--green)'; txt.textContent='✅ ทำงานปกติ'; iss.style.display='none';
+    }else{
+      bar.className='mjbar bad'; dot.className='mjdot bad';
+      txt.style.color='var(--red)'; txt.textContent='🔴 มีปัญหา — Bot หยุดรอ';
+      iss.style.display='inline'; iss.textContent=`(${d.status_text})`;
+    }
+    if(d.last_checked) document.getElementById('mjTime').textContent=`ตรวจล่าสุด: ${d.last_checked}`;
+  }catch(e){}
+}
+
+// ══ MJ Credits ══
+let _creditsMode='fast';
+function _applyModeBadge(mode){
+  const b=document.getElementById('mjModeBadge');
+  if(!b) return;
+  _creditsMode=mode||'fast';
+  b.textContent=mode==='relax'?'Relax':'Fast';
+  b.className='mj-mode-badge '+(mode==='relax'?'relax':'fast');
+}
+async function pollCredits(){
+  try{
+    const d=await(await fetch('/api/mj_credits')).json();
+    const val=document.getElementById('mjCreditsVal');
+    const plan=document.getElementById('mjCreditsPlan');
+    const h=d.fast_hours_estimated;
+    const mode=d.mode||'fast';
+    _applyModeBadge(mode);
+    if(mode==='relax'){
+      // relax mode — ไม่แสดง fast hours เป็นหลัก
+      val.className='mj-credits-val none';
+      val.textContent=h!==null&&h!==undefined?h.toFixed(2)+' hrs left':'— hrs';
+    } else if(h===null||h===undefined){
+      val.className='mj-credits-val none'; val.textContent='— hrs';
+    } else {
+      const isEst=(d.jobs_since_set||0)>0;
+      val.textContent=(isEst?'~':'')+h.toFixed(2)+' hrs';
+      if(h>2){ val.className='mj-credits-val good'; }
+      else if(h>0.5){ val.className='mj-credits-val warn'; }
+      else { val.className='mj-credits-val bad'; }
+    }
+    plan.textContent=d.plan?`(${d.plan})`:'';
+  }catch(e){}
+}
+function selectMode(m){
+  _creditsMode=m;
+  document.getElementById('cmModeFast').className=m==='fast'?'active-fast':'';
+  document.getElementById('cmModeRelax').className=m==='relax'?'active-relax':'';
+}
+async function fetchMjInfo(){
+  const btn=document.getElementById('mjInfoRefreshBtn');
+  if(!btn||btn.disabled) return;
+  btn.disabled=true; btn.textContent='⏳';
+  try{
+    await fetch('/api/mj/fetch_info',{method:'POST'});
+    // รอ 35s แล้ว refresh (parse ใช้เวลาสูงสุด 30s)
+    setTimeout(()=>{ pollCredits(); btn.disabled=false; btn.textContent='🔄'; }, 35000);
+  }catch(e){
+    btn.disabled=false; btn.textContent='🔄';
+  }
+}
+function openCreditsModal(){
+  fetch('/api/mj_credits').then(r=>r.json()).then(d=>{
+    const h=d.fast_hours_estimated;
+    document.getElementById('cmFastHours').value=(h!==null&&h!==undefined)?h:'';
+    document.getElementById('cmPlan').value=d.plan||'';
+    selectMode(d.mode||'fast');
+    document.getElementById('creditsModalBg').classList.add('show');
+    document.getElementById('cmFastHours').focus();
+  });
+}
+function closeCreditsModal(){ document.getElementById('creditsModalBg').classList.remove('show'); }
+async function saveCredits(){
+  const h=document.getElementById('cmFastHours').value.trim();
+  const plan=document.getElementById('cmPlan').value;
+  const body={plan, mode:_creditsMode};
+  if(h!=='') body.fast_hours=parseFloat(h);
+  await fetch('/api/mj_credits/set',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(body)});
+  closeCreditsModal();
+  pollCredits();
+}
+async function toggleMode(){
+  const r=await(await fetch('/api/mj_credits/toggle_mode',{method:'POST'})).json();
+  _applyModeBadge(r.mode);
+  pollCredits();
+}
+
+// ══ Log ══
+let lastLogN=0;
+function showToast(msg){
+  let t=document.getElementById('toast');
+  if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t);}
+  t.textContent=msg;
+  t.classList.remove('show');
+  void t.offsetWidth;
+  t.classList.add('show');
+  t.addEventListener('animationend',()=>t.classList.remove('show'),{once:true});
+}
+function clearLog(){lastLogN=0; document.getElementById('logArea').innerHTML='';}
+async function pollLogs(){
+  try{
+    const logs=await(await fetch('/api/logs')).json();
+    renderLog(logs);
+  }catch(e){}
+}
+function renderLog(logs){
+  if(logs.length===lastLogN) return; lastLogN=logs.length;
+  const area=document.getElementById('logArea'), icons={info:'ℹ️',success:'✅',warn:'⚠️',error:'❌',sep:''};
+  const atTop=area.scrollTop<=40;
+  area.innerHTML='';
+  [...logs].reverse().forEach(l=>{
+    const div=document.createElement('div'); div.className=`logitem ${l.level}`;
+    const ts=l.date?`${l.date} ${l.time}`:l.time;
+    div.innerHTML=`<span class="logmsg">${icons[l.level]||'•'} ${l.msg}</span><span class="logt">${ts}</span>`;
+    area.appendChild(div);
+  });
+  if(atTop) area.scrollTop=0;
+}
+
+// ══ Gallery state ══
+let galDateIdx=0, galDates=[], galThumbPx=160, galFilter='all';
+const collapsedDates={};
+function toggleDateSection(date){
+  collapsedDates[date]=!collapsedDates[date];
+  const body=document.getElementById('sec-body-'+date);
+  const arrow=document.getElementById('sec-arrow-'+date);
+  if(body) body.classList.toggle('collapsed', collapsedDates[date]);
+  if(arrow) arrow.style.transform = collapsedDates[date] ? 'rotate(-90deg)' : '';
+}
+let lbGroupId=null, lbIdx=null, lbFlatList=[];
+
+// ══ Gallery ══
+async function pollGallery(){
+  gallery=await(await fetch('/api/gallery')).json();
+  renderGallery();
+}
+function updateGalCount(){
+  fetch('/api/gallery').then(r=>r.json()).then(d=>{
+    gallery=d;
+    const n=d.reduce((s,g)=>s+g.thumbnails.length,0);
+    const stGal=document.getElementById('stGal');
+    if(stGal) stGal.textContent=n;
+    const badge=document.getElementById('galBadge');
+    if(badge){badge.textContent=n; badge.className=n>0?'sbadge show':'sbadge';}
+    updateSummary();
+    if(document.getElementById('cpanel-gallery')?.classList.contains('active')) renderGallery();
+    renderGcal();
+  }).catch(()=>{});
+}
+
+function getFilteredGroups(){
+  const base=gallery.filter(g=>!g.preview_expired);
+  if(galFilter==='new') return base.map(g=>({
+    ...g,
+    thumbnails: g.thumbnails.filter(t=>!t.downloaded)
+  })).filter(g=>g.thumbnails.length>0);
+  if(galFilter==='failed') return base.map(g=>({
+    ...g,
+    thumbnails: g.thumbnails.filter(t=>t.error&&!t.downloaded)
+  })).filter(g=>g.thumbnails.length>0);
+  return base;
+}
+
+function renderGallery(){
+  const container=document.getElementById('galGrid');
+  const filtered=getFilteredGroups();
+
+  // Build sorted unique dates (newest first)
+  const dateSet=new Set(filtered.map(g=>g.date));
+  galDates=[...dateSet].sort((a,b)=>b.localeCompare(a));
+
+  if(!galDates.length){
+    container.innerHTML='<div class="empty"><div class="empty-icon">🖼️</div><div class="empty-text">รูปจาก Midjourney<br>จะแสดงที่นี่อัตโนมัติ<br><span style="font-size:10px;opacity:.6">คลิกรูปเพื่อขยาย • คลิก ☐ เพื่อเลือก</span></div></div>';
+    updateDayNav(); updateSummary(); return;
+  }
+
+  // Clamp index
+  galDateIdx=Math.max(0,Math.min(galDateIdx,galDates.length-1));
+  const currentDate=galDates[galDateIdx];
+
+  // Filter groups for current date only
+  const dayGroups=filtered.filter(g=>g.date===currentDate)
+    .sort((a,b)=>b.id.localeCompare(a.id));
+
+  // Build lightbox flat list for current day
+  lbFlatList=[];
+  dayGroups.forEach(g=>g.thumbnails.forEach(t=>lbFlatList.push({g,t})));
+
+  // Build full-gallery stats per date
+  const dateStats={};
+  gallery.forEach(g=>{
+    if(!dateStats[g.date]) dateStats[g.date]={total:0,downloaded:0,failed:0};
+    g.thumbnails.forEach(t=>{
+      dateStats[g.date].total++;
+      if(t.downloaded) dateStats[g.date].downloaded++;
+      if(t.error)      dateStats[g.date].failed++;
+    });
+  });
+
+  // Build byDate for current day only
+  const byDate={};
+  dayGroups.forEach(g=>{
+    if(!byDate[g.date]) byDate[g.date]={};
+    if(!byDate[g.date][g.id]) byDate[g.date][g.id]={g,thumbs:[]};
+    g.thumbnails.forEach(t=>byDate[g.date][g.id].thumbs.push(t));
+  });
+
+  container.innerHTML='';
+  Object.keys(byDate).sort().reverse().forEach(date=>{
+    const groups=byDate[date];
+    const sec=document.createElement('div'); sec.className='gal-section';
+    const st=dateStats[date]||{total:0,downloaded:0,failed:0};
+
+    const hdr=document.createElement('div'); hdr.className='gal-section-hdr';
+    hdr.setAttribute('onclick',`toggleDateSection('${date}')`);
+    hdr.innerHTML=`
+      <span id="sec-arrow-${date}" class="gal-date-arrow" style="${collapsedDates[date]?'transform:rotate(-90deg)':''}">▼</span>
+      <span class="gal-date-lbl">📅 ${fmtDate(date)}</span>
+      <span class="gal-date-cnt">✓ ดาวน์โหลดแล้ว ${st.downloaded}/${st.total}</span>
+      ${st.failed>0?`<span class="gal-date-fail">✗ ${st.failed}</span>`:''}
+      <button class="gal-sel-btn" onclick="event.stopPropagation();selectDate('${date}',true)">Select All</button>
+      <button class="gal-sel-btn" onclick="event.stopPropagation();selectDate('${date}',false)">Deselect All</button>`;
+    sec.appendChild(hdr);
+
+    const body=document.createElement('div');
+    body.id='sec-body-'+date;
+    body.className='gal-section-body'+(collapsedDates[date]?' collapsed':'');
+
+    const sortedGroups=Object.values(groups).sort((a,b)=>b.g.id.localeCompare(a.g.id));
+    sortedGroups.forEach(({g,thumbs})=>{
+      const pg=document.createElement('div'); pg.className='prompt-group';
+      const ph=document.createElement('div'); ph.className='prompt-group-hdr';
+      ph.innerHTML=`
+        <span class="prompt-group-txt" title="${escHtml(g.prompt)}">${escHtml(g.prompt.substring(0,90))}${g.prompt.length>90?'...':''}</span>
+        ${g.discord_deleted ? `<span class="gal-discord-badge" title="ลบ message จาก Discord แล้ว">🔒 ลบแล้ว</span>` : ''}
+        <button class="gal-del-group" onclick="deleteGroup('${g.id}')" title="ลบทั้งกลุ่ม">🗑️ ลบ</button>`;
+      pg.appendChild(ph);
+
+      const row=document.createElement('div'); row.className='prompt-thumbs';
+      thumbs.forEach(t=>{
+        const card=document.createElement('div');
+        card.className=`galitem${t.selected?' sel':''}`;
+        if(g.preview_expired){
+          card.style.height=`${galThumbPx}px`;
+          card.innerHTML=`<div class="gal-expired"><div class="gal-expired-icon">🕐</div><div class="gal-expired-txt">รูปหมดอายุแล้ว<br>(${EXPIRE_DAYS} วัน)</div></div>`;
+        } else {
+          const lbIdx=lbFlatList.findIndex(x=>x.g.id===g.id&&x.t.idx===t.idx);
+          card.innerHTML=`
+            <img src="/api/gallery/thumb/${g.id}/${t.idx}" loading="lazy" onclick="openLightbox(${lbIdx})">
+            <div class="galcheck" onclick="toggleSel('${g.id}',${t.idx})">${t.selected?'✓':''}</div>
+            ${t.downloaded?'<div class="gal-dl-badge">✓ Downloaded</div>':
+              t.dl_status==='downloading'?'<div class="gal-dling-badge">⬇️ กำลังโหลด</div>':
+              t.dl_status==='queued'?'<div class="gal-queue-badge">⏳ รอคิว</div>':''}
+            ${t.error?`<div class="gal-error-badge" title="${escHtml(t.error)}">⚠ ล้มเหลว</div>`:''}
+            <button class="gal-del-thumb" onclick="deleteThumb('${g.id}',${t.idx})">🗑</button>`;
+        }
+        row.appendChild(card);
+      });
+      pg.appendChild(row);
+      body.appendChild(pg);
+    });
+    sec.appendChild(body);
+    container.appendChild(sec);
+  });
+
+  updateDayNav();
+  updateSummary();
+}
+
+const THAI_MONTHS=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+function fmtDate(d){
+  const [y,m,day]=d.split('-');
+  return `${day}/${m}/${+y+543}`;
+}
+function shortDateThai(d){
+  const [,m,day]=d.split('-');
+  return `${+day} ${THAI_MONTHS[+m-1]}`;
+}
+function escHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+const EXPIRE_DAYS=60;
+
+function updateDayNav(){
+  const info=document.getElementById('galPageInfo');
+  const chipsRow=document.getElementById('galDayChipsRow');
+  if(!galDates.length){
+    info.textContent='—';
+    document.getElementById('galPrevBtn').disabled=true;
+    document.getElementById('galNextBtn').disabled=true;
+    if(chipsRow) chipsRow.innerHTML='';
+    return;
+  }
+  const d=galDates[galDateIdx];
+  info.textContent=`${fmtDate(d)}  (${galDateIdx+1}/${galDates.length})`;
+  document.getElementById('galPrevBtn').disabled=galDateIdx<=0;
+  document.getElementById('galNextBtn').disabled=galDateIdx>=galDates.length-1;
+  if(chipsRow){
+    chipsRow.innerHTML=galDates.map((date,i)=>
+      `<button class="gal-day-chip${i===galDateIdx?' active':''}" onclick="jumpToDay(${i})">${shortDateThai(date)}</button>`
+    ).join('');
+  }
+}
+
+function updateSummary(){
+  const allThumbs=gallery.reduce((a,g)=>[...a,...g.thumbnails],[]);
+  const total=allThumbs.length;
+  const filtered=getFilteredGroups().reduce((a,g)=>[...a,...g.thumbnails],[]).length;
+  const sel=allThumbs.filter(t=>t.selected).length;
+  const dl=allThumbs.filter(t=>t.downloaded).length;
+  const failed=allThumbs.filter(t=>t.error&&!t.downloaded).length;
+  document.getElementById('galSummary').textContent=`แสดง ${filtered}/${total} | เลือก ${sel} | ✓ ${dl}`;
+  document.getElementById('dlBtn').disabled=sel===0;
+  const discordEligible=gallery.some(g=>!g.discord_deleted&&g.grid_message_id&&g.thumbnails.some(t=>t.selected));
+  document.getElementById('discordDelBtn').disabled=!discordEligible;
+  const sfBtn=document.getElementById('selFailedBtn');
+  if(sfBtn){
+    sfBtn.style.display=failed>0?'':'none';
+    const failedThumbs=allThumbs.filter(t=>t.error&&!t.downloaded);
+    const allSelected=failedThumbs.length>0&&failedThumbs.every(t=>t.selected);
+    sfBtn.textContent=allSelected?'⚠ ยกเลิกเลือกที่ล้มเหลว':'⚠ เลือกที่ล้มเหลว';
+    sfBtn.style.opacity=allSelected?'0.7':'1';
+  }
+}
+
+async function selectFailed(){
+  const failedThumbs=gallery.flatMap(g=>g.thumbnails.filter(t=>t.error&&!t.downloaded));
+  const allSelected=failedThumbs.length>0&&failedThumbs.every(t=>t.selected);
+  if(allSelected){
+    const r=await fetch('/api/gallery/deselect_failed',{method:'POST'});
+    const d=await r.json();
+    failedThumbs.forEach(t=>t.selected=false);
+  } else {
+    const r=await fetch('/api/gallery/select_failed',{method:'POST'});
+    const d=await r.json();
+    if(!d.count){alert('ไม่มีรูปที่ล้มเหลว');return;}
+    failedThumbs.forEach(t=>t.selected=true);
+  }
+  renderGallery();
+}
+
+async function toggleSel(groupId,idx){
+  await fetch('/api/gallery/select',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({group_id:groupId,idx})});
+  // Update local state
+  for(const g of gallery){
+    if(g.id===groupId){
+      for(const t of g.thumbnails){
+        if(t.idx===idx){ t.selected=!t.selected; break; }
+      }
+      break;
+    }
+  }
+  renderGallery();
+}
+
+async function selectDate(date,sel){
+  await fetch('/api/gallery/select_date',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({date,selected:sel})});
+  gallery.forEach(g=>{
+    if(g.date===date&&!g.preview_expired) g.thumbnails.forEach(t=>t.selected=sel);
+  });
+  renderGallery();
+}
+
+async function deleteGroup(groupId){
+  if(!confirm('ลบทั้งกลุ่ม (4 รูป) ออกจาก gallery?')) return;
+  await fetch(`/api/gallery/${groupId}`,{method:'DELETE'});
+  gallery=gallery.filter(g=>g.id!==groupId);
+  galDateIdx=0; renderGallery(); updateGalCount();
+}
+async function deleteDiscordSelected(){
+  const groups=gallery.filter(g=>!g.discord_deleted&&g.grid_message_id&&g.thumbnails.some(t=>t.selected));
+  if(!groups.length){alert('ไม่มี group ที่เลือกอยู่ หรือลบจาก Discord ไปแล้วทั้งหมด');return;}
+  if(!confirm(`ลบ ${groups.length} group ออกจาก Discord?\n(ป้องกัน prompt ถูกก๊อป — ยังดาวน์โหลดได้ปกติ)`)) return;
+  for(const g of groups){
+    const r=await fetch(`/api/gallery/${g.id}/delete_discord`,{method:'POST'});
+    const d=await r.json();
+    if(d.ok) g.discord_deleted=true;
+  }
+  renderGallery();
+}
+
+async function upscaleImage(groupId, idx){
+  const btn = document.getElementById(`ubtn-${groupId}-${idx}`);
+  if(!btn) return;
+  btn.disabled = true;
+  btn.textContent = '⏳ กำลัง Upscale...';
+  try {
+    const r = await fetch(`/api/gallery/${groupId}/upscale/${idx}`, {method:'POST'});
+    const data = await r.json();
+    if(r.ok){
+      btn.textContent = '✅ Upscaled';
+      btn.className = 'gal-up-btn gal-up-done';
+      for(const g of gallery){
+        if(g.id === groupId){
+          const t = g.thumbnails.find(t=>t.idx===idx);
+          if(t){ t.upscaled = true; t.upscaled_path = data.path; }
+        }
+      }
+    } else {
+      btn.textContent = '❌ ล้มเหลว';
+      btn.disabled = false;
+      alert('Upscale error: ' + (data.error || 'unknown'));
+    }
+  } catch(e){
+    btn.textContent = '❌ Error';
+    btn.disabled = false;
+  }
+}
+
+async function deleteThumb(groupId,idx){
+  if(!confirm('ลบรูปนี้ออกจาก gallery?')) return;
+  await fetch(`/api/gallery/${groupId}/${idx}`,{method:'DELETE'});
+  for(const g of gallery){
+    if(g.id===groupId){
+      g.thumbnails=g.thumbnails.filter(t=>t.idx!==idx);
+      if(!g.thumbnails.length) gallery=gallery.filter(x=>x.id!==groupId);
+      break;
+    }
+  }
+  galDateIdx=0; renderGallery(); updateGalCount();
+}
+
+async function reloadGallery(){
+  await fetch('/api/gallery/reload',{method:'POST'});
+  await pollGallery(); updateGalCount();
+}
+
+function onGalFilter(){
+  galFilter=document.getElementById('galFilterSel').value;
+  galDateIdx=0; renderGallery();
+}
+function galPrev(){if(galDateIdx>0){galDateIdx--;renderGallery();}}
+function galNext(){if(galDateIdx<galDates.length-1){galDateIdx++;renderGallery();}}
+function jumpToDay(i){galDateIdx=i;renderGallery();}
+function galZoomIn(){galThumbPx=Math.min(galThumbPx+40,320);renderGallery();}
+function galZoomOut(){galThumbPx=Math.max(galThumbPx-40,80);renderGallery();}
+
+// ══ Lightbox ══
+function openLightbox(flatIdx){
+  if(flatIdx<0||flatIdx>=lbFlatList.length) return;
+  lbIdx=flatIdx;
+  const {g,t}=lbFlatList[flatIdx];
+  document.getElementById('lbImg').src=`/api/gallery/preview_hd/${g.id}/${t.idx}`;
+  document.getElementById('lbInfo').textContent=`${flatIdx+1}/${lbFlatList.length}  •  ${g.prompt.substring(0,100)}`;
+  document.getElementById('lightboxWrap').classList.add('open');
+  updateLbCheck();
+}
+function closeLightbox(){document.getElementById('lightboxWrap').classList.remove('open');}
+function lbNav(dir){
+  const next=lbIdx+dir;
+  if(next>=0&&next<lbFlatList.length) openLightbox(next);
+}
+function updateLbCheck(){
+  if(lbIdx===null||lbIdx>=lbFlatList.length) return;
+  const {t}=lbFlatList[lbIdx];
+  const btn=document.getElementById('lbCheckBtn');
+  btn.className='lb-check-btn'+(t.selected?' selected':'');
+  document.getElementById('lbCheckIcon').textContent=t.selected?'✓':'☐';
+}
+async function lbToggleSel(){
+  if(lbIdx===null||lbIdx>=lbFlatList.length) return;
+  const {g,t}=lbFlatList[lbIdx];
+  await toggleSel(g.id,t.idx);
+  updateLbCheck();
+}
+document.addEventListener('keydown',e=>{
+  if(!document.getElementById('lightboxWrap').classList.contains('open')) return;
+  if(e.key==='ArrowRight') lbNav(1);
+  else if(e.key==='ArrowLeft') lbNav(-1);
+  else if(e.key==='Escape') closeLightbox();
+  else if(e.key===' '){e.preventDefault();lbToggleSel();}
+});
+
+// ══ Download ══
+function openModal(){
+  const sel=gallery.reduce((a,g)=>[...a,...g.thumbnails.filter(t=>t.selected)],[]);
+  document.getElementById('mdesc').innerHTML=`<strong style="color:var(--text)">${sel.length} รูปที่เลือก</strong>`;
+  document.getElementById('mresult').style.display='none';
+  document.getElementById('dlForm').style.display='block';
+  document.getElementById('mbtns').innerHTML=
+    '<button class="mbtn-cancel" onclick="closeModal()">ยกเลิก</button><button class="mbtn-go" onclick="doDownload()">เริ่ม Process</button>';
+  toggleDlMeta();
+  document.getElementById('dlOverlay').classList.add('open');
+}
+function toggleDlMeta(){
+  const checked=document.getElementById('dlUp').checked;
+  document.getElementById('dlMetaOpts').style.display=checked?'block':'none';
+}
+function setFmt(val,btn){
+  document.getElementById('dlFormat').value=val;
+  btn.closest('.mode-tabs').querySelectorAll('.mode-tab').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+}
+function onRbChange(){
+  const rb=document.getElementById('dlRb').checked;
+  document.getElementById('rbFmtHint').style.display=rb?'inline':'none';
+  const row=document.getElementById('dlFmtRow');
+  if(rb){
+    setFmt('png',document.getElementById('fmtBtnPng'));
+    row.style.opacity='0.4';
+    row.style.pointerEvents='none';
+  } else {
+    row.style.opacity='1';
+    row.style.pointerEvents='auto';
+  }
+}
+function closeModal(){document.getElementById('dlOverlay').classList.remove('open');}
+async function doDownload(){
+  const payload={
+    upscale: document.getElementById('dlUp').checked,
+    remove_bg: document.getElementById('dlRb').checked,
+    dpi: document.getElementById('dlUp').checked,
+    output_format: document.getElementById('dlFormat').value,
+    kw_count: +document.getElementById('dlKw').value,
+    title_len: +document.getElementById('dlTitleLen').value,
+  };
+  closeModal();
+  try{
+    const r=await fetch('/api/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const d=await r.json();
+    if(!r.ok){alert(d.error||'Error'); return;}
+  }catch(e){}
+  await pollGallery(); updateGalCount();
+  startDlPoll();
+}
+
+let _dlPollTimer=null;
+function startDlPoll(){
+  if(_dlPollTimer) return;
+  _dlPollTimer=setInterval(pollDlStatus,2000);
+  pollDlStatus();
+}
+async function pollDlStatus(){
+  try{
+    const d=await(await fetch('/api/download/status')).json();
+    const line=document.getElementById('dlStatusLine');
+    if(d.active||d.total>0){
+      document.getElementById('dlDone').textContent=d.done;
+      document.getElementById('dlTotal').textContent=d.total;
+      line.style.display='';
+      if(document.getElementById('cpanel-gallery').classList.contains('active')) renderGallery();
+      if(!d.active){
+        clearInterval(_dlPollTimer); _dlPollTimer=null;
+        // fade out after 4s
+        setTimeout(async()=>{
+          const d2=await(await fetch('/api/download/status')).json();
+          if(!d2.active) line.style.display='none';
+        },4000);
+        await pollGallery(); updateGalCount();
+      }
+    } else {
+      line.style.display='none';
+      if(_dlPollTimer){clearInterval(_dlPollTimer);_dlPollTimer=null;}
+    }
+  }catch(e){}
+}
+
+// ══ Jobs management ══
+async function fetchJobs(){
+  try{
+    const jobs=await(await fetch('/api/jobs')).json();
+    jobsCache=jobs;
+    renderJobs(jobs);
+    const badge=document.getElementById('jobsBadge');
+    badge.textContent=jobs.length; badge.className=jobs.length>0?'sbadge show':'sbadge';
+  }catch(e){}
+}
+
+function statusLabel(s){
+  return {running:'กำลังรัน',queued:'รอคิว',completed:'เสร็จแล้ว',stopped:'หยุดแล้ว',partial:'รันไม่ครบ'}[s]||s;
+}
+
+function renderJobs(jobs){
+  const list=document.getElementById('jobsList');
+  const pagBar=document.getElementById('jobsPagination');
+  if(!jobs.length){
+    list.innerHTML='<div class="empty"><div class="empty-icon">🗂️</div><div class="empty-text">ยังไม่มีงาน<br><span style="font-size:10px;opacity:.6">กด <strong style="color:var(--green)">+ เพิ่มงานใหม่</strong> เพื่อเริ่ม</span></div></div>';
+    pagBar.style.display='none';
+    return;
+  }
+  // sort newest first
+  const sorted=[...jobs].sort((a,b)=>b.created_at.localeCompare(a.created_at));
+  const totalPages=Math.ceil(sorted.length/JOBS_PER_PAGE);
+  // clamp page in case jobs were deleted
+  jobsPage=Math.max(0,Math.min(jobsPage,totalPages-1));
+  const start=jobsPage*JOBS_PER_PAGE;
+  const page=sorted.slice(start,start+JOBS_PER_PAGE);
+
+  list.innerHTML='';
+  page.forEach((job,idx)=>{
+    const globalIdx=start+idx;
+    const pct=job.total>0?Math.round((job.done/job.total)*100):0;
+    const isRunning=job.status==='running'||job.status==='queued';
+    const isThisJob=lastBotSt.job_id===job.id;
+    const isActuallyRunning=isRunning&&lastBotSt.running&&isThisJob;
+    const isPaused=isActuallyRunning&&lastBotSt.paused;
+    const stopBtn=isActuallyRunning?`<button class="jact stop" onclick="stopJob('${job.id}')">หยุด</button>`:'';
+    const pauseBtn=isActuallyRunning?(isPaused
+      ?`<button class="jact resume" onclick="resumeJob()">รันต่อ</button>`
+      :`<button class="jact pause" onclick="pauseJob()">พัก</button>`):'';
+    const canContinue=!isActuallyRunning&&(job.all_prompts||job.raw_text);
+    const continueLabel=job.done>0&&job.done<job.total?'รันต่อ':'รันใหม่';
+    const rerunBtn=canContinue
+      ?`<button class="jact rerun" onclick="continueJob('${job.id}')">${continueLabel}</button>`:'';
+    const card=document.createElement('div');
+    card.className=`job-card ${job.status}`;
+    card.innerHTML=`
+      <div class="job-card-body">
+        <div class="job-card-row">
+          <div class="job-num">${globalIdx+1}</div>
+          <div class="job-info">
+            ${job.name?`<div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${escHtml(job.name)}">${escHtml(job.name)}</div>`:''}
+            <div class="job-prompt" title="${escHtml(job.description)}">${escHtml(job.description)||'(ไม่มีคำอธิบาย)'}</div>
+            <div class="job-meta">จำนวนคำสั่งทั้งหมดที่ต้องการให้ Midjourney ทำ:
+              <a>${job.done}/${job.total}</a>
+              ${job.stopped_reason?`<span style="color:var(--red);margin-left:6px">— ${job.stopped_reason.substring(0,40)}</span>`:''}
+            </div>
+            <div class="job-progress-bar" style="display:${job.total>0?'block':'none'}">
+              <div class="job-progress-fill" style="width:${pct}%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="job-card-foot">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span class="job-status-badge ${job.status}">${statusLabel(job.status)}</span>
+          <span class="jdate">${job.created_at}</span>
+        </div>
+        <div class="job-actions">
+          ${rerunBtn}${pauseBtn}${stopBtn}
+          <button class="jact copy" onclick="loadJobToPrompt('${job.id}')">ทำซ้ำ</button>
+          <button class="jact edit" onclick="editJobMode('${job.id}')">แก้ไข</button>
+          <button class="jact del" onclick="deleteJob('${job.id}',${isActuallyRunning})">ลบ</button>
+        </div>
+      </div>`;
+    list.appendChild(card);
+  });
+
+  // pagination bar
+  if(totalPages>1){
+    pagBar.style.display='flex';
+    document.getElementById('jpagInfo').textContent=`หน้า ${jobsPage+1} / ${totalPages}  (${sorted.length} งาน)`;
+    document.getElementById('jpagPrev').disabled=jobsPage===0;
+    document.getElementById('jpagNext').disabled=jobsPage>=totalPages-1;
+  } else {
+    pagBar.style.display='none';
+  }
+}
+
+function jobsPageChange(delta){
+  const total=Math.ceil((jobsCache||[]).length/JOBS_PER_PAGE);
+  jobsPage=Math.max(0,Math.min(jobsPage+delta,total-1));
+  renderJobs(jobsCache);
+  document.getElementById('jobsList').scrollTop=0;
+}
+
+function escJs(s){return (s||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/\n/g,'\\n');}
+
+async function restartBot(){
+  const btn=document.getElementById('restartBotBtn');
+  btn.disabled=true;btn.textContent='⏳ กำลัง Restart...';
+  const r=await fetch('/api/bot/restart',{method:'POST'});
+  const d=await r.json();
+  btn.disabled=false;btn.innerHTML='🔄 Restart Bot';
+  if(!r.ok){alert(d.error||'ไม่สามารถ Restart ได้');return;}
+  clearLog();switchTab('log');
+  setTimeout(fetchJobs,800);
+}
+async function stopJob(jobId){
+  await fetch('/api/bot/stop',{method:'POST'});
+  setTimeout(fetchJobs,1200);
+}
+async function pauseJob(){
+  await fetch('/api/bot/pause',{method:'POST'});
+  setTimeout(fetchJobs,300);
+}
+async function resumeJob(){
+  await fetch('/api/bot/resume',{method:'POST'});
+  setTimeout(fetchJobs,300);
+}
+async function continueJob(jobId){
+  const r=await fetch(`/api/jobs/${jobId}/continue`,{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({delay_min:+document.getElementById('dmin').value,delay_max:+document.getElementById('dmax').value})});
+  if(!r.ok){const d=await r.json();alert(d.error||'Error');return;}
+  const d=await r.json();
+  if(d.queued){
+    switchTab('jobs');
+  } else {
+    clearLog(); switchTab('log');
+  }
+}
+
+function loadJobToPrompt(jobId){
+  const job=jobsCache.find(j=>j.id===jobId);
+  if(!job) return;
+  // restore name + raw text
+  document.getElementById('jobName').value=job.name||'';
+  document.getElementById('promptBulk').value=job.raw_text||'';
+  syncPbGutter();
+  // restore MJ settings if stored
+  const s=job.settings||{};
+  document.getElementById('prefix').value=s.prefix||'';
+  document.getElementById('negative').value=s.negative||'';
+  if(document.getElementById('mjParams')) document.getElementById('mjParams').value=s.mj_params||'';
+  if(s.ratios && s.ratios.length){
+    selectedRatios=s.ratios;
+  } else if(s.ratio){
+    selectedRatios=[s.ratio];
+  }
+  document.querySelectorAll('.ratio-preset').forEach(btn=>{
+    const m=btn.getAttribute('onclick').match(/\d+/g);
+    if(m) btn.classList.toggle('sel', selectedRatios.includes(`${m[0]}:${m[1]}`));
+  });
+  updateRatioDisplay();
+  document.getElementById('mjVer').value=s.mj_ver??'8.1';
+  document.getElementById('mjSpd').value=s.mj_spd||'none';
+  const sv=s.stylize??100;
+  document.getElementById('stylize').value=sv;
+  document.getElementById('stylizeVal').textContent=sv;
+  const wv=s.weird??0;
+  document.getElementById('weird').value=wv;
+  document.getElementById('weirdVal').textContent=wv;
+  const cv=s.chaos??0;
+  document.getElementById('chaos').value=cv;
+  document.getElementById('chaosVal').textContent=cv;
+  if(document.getElementById('repeatCount')) document.getElementById('repeatCount').value=s.repeat||1;
+  document.getElementById('dmin').value=s.delay_min||0;
+  document.getElementById('dmax').value=s.delay_max||0;
+  const pe=document.getElementById('pause_every');
+  if(pe) pe.value=s.pause_every||'';
+  const ad=document.getElementById('autoDeleteDiscord');
+  if(ad) ad.checked=!!s.auto_delete_discord;
+  switchMode('manual');
+  switchTab('prompt');
+  requestAnimationFrame(syncPbGutter);
+}
+
+let editingJobId=null;
+
+function setEditFooter(on){
+  document.getElementById('saveEditFooterBtn').style.display=on?'block':'none';
+  document.getElementById('cancelEditFooterBtn').style.display=on?'block':'none';
+  const runBtn=document.getElementById('runBtn');
+  if(on) runBtn.classList.add('edit-dimmed');
+  else runBtn.classList.remove('edit-dimmed');
+}
+
+function editJobMode(jobId){
+  loadJobToPrompt(jobId);
+  editingJobId=jobId;
+  const job=jobsCache.find(j=>j.id===jobId);
+  document.getElementById('editModeJobName').textContent=job?.name||job?.description||jobId;
+  document.getElementById('editModeBanner').classList.add('active');
+  setEditFooter(true);
+}
+
+function cancelJobEdit(){
+  editingJobId=null;
+  document.getElementById('editModeBanner').classList.remove('active');
+  setEditFooter(false);
+  document.getElementById('jobName').value='';
+  document.getElementById('promptBulk').value='';
+  syncPbGutter();
+}
+
+async function saveJobEdit(){
+  if(!editingJobId) return;
+  const rawText=document.getElementById('promptBulk').value.trim();
+  const jobName=(document.getElementById('jobName')?.value||'').trim();
+  const settings=collectSettings();
+  if(settings.delay_min>settings.delay_max)[settings.delay_min,settings.delay_max]=[settings.delay_max,settings.delay_min];
+  const r=await fetch(`/api/jobs/${editingJobId}`,{method:'PUT',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({name:jobName,raw_text:rawText,settings})});
+  if(r.ok){
+    showToast('บันทึกการแก้ไขแล้ว ✓');
+    editingJobId=null;
+    document.getElementById('editModeBanner').classList.remove('active');
+    setEditFooter(false);
+    document.getElementById('jobName').value='';
+    document.getElementById('promptBulk').value='';
+    syncPbGutter();
+    fetchJobs();
+    switchTab('jobs');
+  } else {
+    showToast('บันทึกไม่สำเร็จ');
+  }
+}
+
+async function deleteJob(jobId,isRunning){
+  if(isRunning){alert('ไม่สามารถลบงานที่กำลังรันอยู่ได้ — กด ⏹ หยุดก่อน');return;}
+  if(!confirm('ลบชุดคำสั่งนี้?')) return;
+  await fetch(`/api/jobs/${jobId}`,{method:'DELETE'});
+  jobsPage=0;
+  fetchJobs();
+}
+
+// ══ Schedule ══
+function saveSchedState(){
+  localStorage.setItem('sched',JSON.stringify({
+    on: document.getElementById('schedOn')?.checked||false,
+    slots,
+    days: [...days]
+  }));
+}
+function loadSchedState(){
+  try{
+    const raw=localStorage.getItem('sched'); if(!raw) return;
+    const st=JSON.parse(raw);
+    if(st.on){
+      document.getElementById('schedOn').checked=true;
+      document.getElementById('schedOpts').style.display='block';
+    }
+    slots=st.slots||[];
+    days=new Set(st.days||['Mon','Tue','Wed','Thu','Fri']);
+    document.querySelectorAll('.day-chip').forEach(el=>{
+      const d=el.getAttribute('onclick')?.match(/'(\w+)'/)?.[1];
+      if(d) d&&days.has(d)?el.classList.add('on'):el.classList.remove('on');
+    });
+    renderSlots(); updateSchedInfo();
+  }catch(e){}
+}
+function toggleSched(){
+  const on=document.getElementById('schedOn').checked;
+  document.getElementById('schedOpts').style.display=on?'block':'none';
+  updateSchedInfo(); saveSchedState();
+}
+function addSlot(){
+  if(slots.length>=5){alert('เพิ่มได้สูงสุด 5 ช่วงเวลา');return;}
+  const s=document.getElementById('tsStart').value, e=document.getElementById('tsEnd').value;
+  if(!s||!e) return;
+  const key=`${s}-${e}`; if(slots.find(x=>x.key===key)) return;
+  slots.push({key,s,e}); renderSlots(); updateSchedInfo(); saveSchedState();
+}
+function renderSlots(){
+  const el=document.getElementById('tsSlots');
+  document.getElementById('slotCount').textContent=`(${slots.length}/5)`;
+  if(!slots.length){el.innerHTML='<span style="font-size:11px;color:var(--muted)">ยังไม่มีช่วงเวลา</span>';return;}
+  el.innerHTML=slots.map(t=>`<div class="tslot"><span>${t.s}–${t.e}</span><span class="trm" onclick="rmSlot('${t.key}')">×</span></div>`).join('');
+}
+function rmSlot(key){slots=slots.filter(x=>x.key!==key);renderSlots();updateSchedInfo();saveSchedState();}
+function toggleDay(el,day){el.classList.toggle('on');el.classList.contains('on')?days.add(day):days.delete(day);updateSchedInfo();saveSchedState();}
+function updateSchedInfo(){
+  const el=document.getElementById('schedInfo'); if(!el) return;
+  if(!document.getElementById('schedOn')?.checked){el.textContent='Scheduler ปิดอยู่';return;}
+  if(!slots.length){el.textContent='กรุณาเพิ่มช่วงเวลา';return;}
+  const dayTh={'Mon':'จ','Tue':'อ','Wed':'พ','Thu':'พฤ','Fri':'ศ','Sat':'ส','Sun':'อา'};
+  const dayStr=[...days].map(d=>dayTh[d]||d).join(' ');
+  el.textContent=`✅ Scheduler เปิด | ${slots.map(s=>`${s.s}–${s.e}`).join(', ')} | ${dayStr}`;
+}
+function checkSched(){
+  if(!document.getElementById('schedOn')?.checked||!slots.length) return;
+  if(lastBotSt.running) return;
+  const now=new Date(), dayNames=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  if(!days.has(dayNames[now.getDay()])) return;
+  const t=now.toTimeString().slice(0,5);
+  if(slots.some(s=>t>=s.s&&t<=s.e)) startBot(true);
+}
+
+// ── Create Metadata Tab ───────────────────────────────────────────────────────
+let metaLocalFiles=[], metaKwCount=25, metaSessionId=null, metaPollTimer=null;
+
+function metaDragOver(e){
+  e.preventDefault();
+  document.getElementById('metaDropzone').classList.add('drag-over');
+}
+function metaDragLeave(e){
+  document.getElementById('metaDropzone').classList.remove('drag-over');
+}
+function metaDrop(e){
+  e.preventDefault();
+  document.getElementById('metaDropzone').classList.remove('drag-over');
+  const files=Array.from(e.dataTransfer.files).filter(f=>f.type.startsWith('image/'));
+  if(files.length) metaAddFiles(files);
+}
+function metaFilePicked(files){
+  const arr=Array.from(files).filter(f=>f.type.startsWith('image/'));
+  if(arr.length) metaAddFiles(arr);
+  document.getElementById('metaFileInput').value='';
+}
+function metaAddFiles(files){
+  for(const f of files) metaLocalFiles.push(f);
+  renderMetaGrid();
+  updateMetaUI();
+}
+function metaRemoveFile(idx){
+  URL.revokeObjectURL(metaLocalFiles[idx]._previewUrl);
+  metaLocalFiles.splice(idx,1);
+  renderMetaGrid();
+  updateMetaUI();
+}
+function renderMetaGrid(){
+  const grid=document.getElementById('metaFileGrid');
+  grid.innerHTML=metaLocalFiles.map((f,i)=>{
+    if(!f._previewUrl) f._previewUrl=URL.createObjectURL(f);
+    return `<div class="meta-file-item">
+      <img class="meta-file-thumb" src="${f._previewUrl}" alt="${f.name}">
+      <button class="meta-file-rm" onclick="metaRemoveFile(${i})" title="ลบ">✕</button>
+      <div class="meta-file-name">${f.name}</div>
+    </div>`;
+  }).join('');
+  const cnt=document.getElementById('metaFileCount');
+  cnt.textContent=`${metaLocalFiles.length} ไฟล์`;
+  cnt.style.display=metaLocalFiles.length?'block':'none';
+}
+function updateMetaUI(){
+  const has=metaLocalFiles.length>0;
+  document.getElementById('metaSettings').style.display=has?'block':'none';
+  document.getElementById('metaStartRow').style.display=has?'block':'none';
+  document.getElementById('metaAddMoreRow').style.display=has?'block':'none';
+}
+function setMetaKw(n,btn){
+  metaKwCount=n;
+  ['metaKwBtn25','metaKwBtn30','metaKwBtn40','metaKwBtn50'].forEach(id=>document.getElementById(id).classList.remove('active'));
+  btn.classList.add('active');
+}
+async function startMetaPipeline(){
+  if(!metaLocalFiles.length) return;
+  const btn=document.getElementById('metaStartBtn');
+  btn.disabled=true; btn.textContent='📤 กำลังอัพโหลด...';
+  document.getElementById('metaProgressSection').style.display='block';
+  document.getElementById('metaResultSection').style.display='none';
+  document.getElementById('metaLogArea').innerHTML='';
+  document.getElementById('metaProgBar').style.width='0';
+  document.getElementById('metaProgText').textContent='0 / 0';
+
+  const fd=new FormData();
+  for(const f of metaLocalFiles) fd.append('files',f);
+  fd.append('kw_count', metaKwCount);
+  fd.append('title_length', document.getElementById('metaTitleLen').value);
+  fd.append('remove_bg', document.getElementById('metaRemoveBg').checked?'true':'false');
+
+  try{
+    const res=await fetch('/api/metadata-only/process',{method:'POST',body:fd});
+    const data=await res.json();
+    if(!res.ok) throw new Error(data.error||'ล้มเหลว');
+    metaSessionId=data.session_id;
+    btn.textContent='⏳ กำลังสร้าง Metadata...';
+    clearInterval(metaPollTimer);
+    metaPollTimer=setInterval(pollMetaStatus,2000);
+  }catch(e){
+    btn.disabled=false; btn.textContent='✨ สร้าง Metadata';
+    appendMetaLog(`❌ ${e.message}`,'error');
+  }
+}
+async function pollMetaStatus(){
+  if(!metaSessionId) return;
+  try{
+    const res=await fetch(`/api/metadata-only/status/${metaSessionId}`);
+    const data=await res.json();
+    if(data.total>0){
+      const pct=(data.done/data.total)*100;
+      document.getElementById('metaProgBar').style.width=pct+'%';
+      document.getElementById('metaProgText').textContent=`${data.done} / ${data.total} รูป`;
+    }
+    const logArea=document.getElementById('metaLogArea');
+    logArea.innerHTML=(data.log||[]).slice().reverse().map(l=>`<div class="logitem ${l.level}">
+      <div class="logmsg">${l.msg}</div><div class="logt">${l.time}</div></div>`).join('');
+    logArea.scrollTop=0;
+    if(data.status==='done'||data.status==='error'){
+      clearInterval(metaPollTimer);
+      const btn=document.getElementById('metaStartBtn');
+      btn.disabled=false; btn.textContent='✨ สร้าง Metadata อีกครั้ง';
+      document.getElementById('metaProgBar').style.width='100%';
+      if(data.status==='done'){
+        document.getElementById('metaResultMsg').textContent='✅ สร้าง Metadata เสร็จแล้ว — ดูได้ที่โฟลเดอร์ Create Metadata';
+        document.getElementById('metaResultSection').style.display='block';
+        // Clear local files after success
+        metaLocalFiles.forEach(f=>{if(f._previewUrl)URL.revokeObjectURL(f._previewUrl)});
+        metaLocalFiles=[];
+        renderMetaGrid(); updateMetaUI();
+      }
+    }
+  }catch(e){ console.error('pollMetaStatus:',e); }
+}
+function appendMetaLog(msg,level='info'){
+  const a=document.getElementById('metaLogArea');
+  const t=new Date().toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  a.innerHTML+=`<div class="logitem ${level}"><div class="logmsg">${msg}</div><div class="logt">${t}</div></div>`;
+  a.scrollTop=a.scrollHeight;
+}
+function metaReset(){
+  clearInterval(metaPollTimer);
+  metaLocalFiles.forEach(f=>{if(f._previewUrl)URL.revokeObjectURL(f._previewUrl)});
+  metaLocalFiles=[]; metaSessionId=null;
+  renderMetaGrid(); updateMetaUI();
+  document.getElementById('metaProgressSection').style.display='none';
+  document.getElementById('metaResultSection').style.display='none';
+  document.getElementById('metaProgBar').style.width='0';
+  document.getElementById('metaProgText').textContent='0 / 0';
+  document.getElementById('metaLogArea').innerHTML='';
+  const btn=document.getElementById('metaStartBtn');
+  if(btn){btn.disabled=false;btn.textContent='✨ สร้าง Metadata';}
+}
+
+// ══ Gallery Calendar ══
+const THAI_MONTHS_LONG=['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+let gcalYear, gcalMonth, gcalSelectedDate=null;
+
+function gcalInit(){
+  const now=new Date();
+  gcalYear=now.getFullYear();
+  gcalMonth=now.getMonth(); // 0-based
+  renderGcal();
+}
+
+function gcalPrev(){
+  gcalMonth--;
+  if(gcalMonth<0){gcalMonth=11;gcalYear--;}
+  renderGcal();
+}
+
+function gcalNext(){
+  gcalMonth++;
+  if(gcalMonth>11){gcalMonth=0;gcalYear++;}
+  renderGcal();
+}
+
+function renderGcal(){
+  const grid=document.getElementById('gcalGrid');
+  const title=document.getElementById('gcalTitle');
+  if(!grid||!title) return;
+
+  // Build date stats from gallery data
+  const dateStats={};
+  gallery.forEach(g=>{
+    const date=g.date; // YYYY-MM-DD
+    if(!date) return;
+    if(!dateStats[date]) dateStats[date]={total:0,downloaded:0,new:0};
+    g.thumbnails.forEach(t=>{
+      dateStats[date].total++;
+      if(t.downloaded) dateStats[date].downloaded++;
+      else dateStats[date].new++;
+    });
+  });
+
+  const buddhistYear=gcalYear+543;
+  title.textContent=`${THAI_MONTHS_LONG[gcalMonth]} ${buddhistYear}`;
+
+  // Day-of-week headers (อา จ อ พ พฤ ศ ส)
+  const dows=['อา','จ','อ','พ','พฤ','ศ','ส'];
+  let html=dows.map(d=>`<div class="gcal-dow">${d}</div>`).join('');
+
+  // First day of month
+  const firstDay=new Date(gcalYear,gcalMonth,1).getDay(); // 0=Sun
+  const daysInMonth=new Date(gcalYear,gcalMonth+1,0).getDate();
+  const daysInPrev=new Date(gcalYear,gcalMonth,0).getDate();
+
+  const todayStr=new Date().toISOString().slice(0,10);
+
+  // Pad with previous month's days
+  for(let i=0;i<firstDay;i++){
+    const d=daysInPrev-firstDay+1+i;
+    html+=`<div class="gcal-cell other-month"><span class="gcal-day-num">${d}</span></div>`;
+  }
+
+  // Current month days
+  for(let d=1;d<=daysInMonth;d++){
+    const mm=String(gcalMonth+1).padStart(2,'0');
+    const dd=String(d).padStart(2,'0');
+    const dateStr=`${gcalYear}-${mm}-${dd}`;
+    const st=dateStats[dateStr];
+    const isToday=dateStr===todayStr;
+    const isSel=dateStr===gcalSelectedDate;
+
+    let cls='gcal-cell';
+    if(isToday) cls+=' today';
+    if(st) cls+=' has-images';
+    if(isSel) cls+=' selected';
+
+    let inner=`<span class="gcal-day-num">${d}</span>`;
+    if(st){
+      // Dots: max 3 green (new) + max 3 purple (downloaded)
+      const newDots=Math.min(st.new,3);
+      const dlDots=Math.min(st.downloaded,3);
+      let dots='';
+      for(let i=0;i<newDots;i++) dots+=`<span class="gcal-dot-new"></span>`;
+      for(let i=0;i<dlDots;i++) dots+=`<span class="gcal-dot-dl"></span>`;
+      inner+=`<div class="gcal-dot-row">${dots}</div>`;
+      inner+=`<div class="gcal-img-count">${st.total}</div>`;
+    }
+
+    const onclick=st?`onclick="gcalSelectDate('${dateStr}')"`:'' ;
+    html+=`<div class="${cls}" ${onclick}>${inner}</div>`;
+  }
+
+  // Pad remaining cells
+  const totalCells=firstDay+daysInMonth;
+  const remaining=(7-totalCells%7)%7;
+  for(let i=1;i<=remaining;i++){
+    html+=`<div class="gcal-cell other-month"><span class="gcal-day-num">${i}</span></div>`;
+  }
+
+  grid.innerHTML=html;
+  updateGcalInfo();
+}
+
+function gcalSelectDate(dateStr){
+  if(gcalSelectedDate===dateStr){
+    gcalSelectedDate=null;
+  } else {
+    gcalSelectedDate=dateStr;
+  }
+  renderGcal();
+}
+
+function updateGcalInfo(){
+  const info=document.getElementById('gcalInfo');
+  const txt=document.getElementById('gcalInfoText');
+  if(!info||!txt) return;
+  if(!gcalSelectedDate){info.classList.remove('show');return;}
+
+  // Check if date exists in gallery
+  const dayGroups=gallery.filter(g=>g.date===gcalSelectedDate);
+  if(!dayGroups.length){info.classList.remove('show');return;}
+
+  const total=dayGroups.reduce((s,g)=>s+g.thumbnails.length,0);
+  const downloaded=dayGroups.reduce((s,g)=>s+g.thumbnails.filter(t=>t.downloaded).length,0);
+  const newCount=total-downloaded;
+  const groups=dayGroups.length;
+
+  const [y,m,d]=gcalSelectedDate.split('-');
+  const dateLabel=`${+d}/${m}/${+y+543}`;
+  txt.innerHTML=`📅 <strong style="color:var(--text)">${dateLabel}</strong>&nbsp;&nbsp;รูปทั้งหมด <strong style="color:var(--accent)">${total}</strong> รูป (${groups} กลุ่ม)<br>` +
+    `<span style="color:var(--green)">● ยังไม่ได้ Download ${newCount}</span>&nbsp;&nbsp;` +
+    `<span style="color:var(--accent)">● Downloaded ${downloaded}</span>`;
+  info.classList.add('show');
+}
+
+function gcalJumpToGallery(){
+  if(!gcalSelectedDate) return;
+  // Find index in galDates
+  switchTab('gallery');
+  // After switching, reload gallery and jump to the selected date
+  setTimeout(()=>{
+    const idx=galDates.indexOf(gcalSelectedDate);
+    if(idx>=0){
+      galDateIdx=idx;
+      renderGallery();
+    } else {
+      // Date might not be in filtered view — reload full
+      pollGallery().then(()=>{
+        const idx2=galDates.indexOf(gcalSelectedDate);
+        if(idx2>=0){galDateIdx=idx2;renderGallery();}
+      });
+    }
+  },80);
+}
+</script>
+</body>
+</html>
