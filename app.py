@@ -9,29 +9,16 @@ import os, sys, json, re, base64, random, time, threading, subprocess, traceback
 from pathlib import Path
 from datetime import datetime, timedelta
 
-# ── Auto install ──────────────────────────────────────────────────────────────
-def install_if_missing(packages):
-    import importlib
-    mapping = {
-        "flask":"flask","requests":"requests","pillow":"PIL",
-        "piexif":"piexif","openai":"openai",
-    }
-    for pkg in packages:
-        try: importlib.import_module(mapping.get(pkg,pkg))
-        except ImportError:
-            print(f"📦 ติดตั้ง {pkg}...")
-            subprocess.check_call([sys.executable,"-m","pip","install",pkg,"-q"])
-
-install_if_missing([
-    "flask","requests","pillow","piexif","openai",
-])
-
 from flask import Flask, render_template, request, jsonify, send_file
 import requests as req
 from PIL import Image
 from io import BytesIO
-import openai, piexif
+import piexif
 import httpx._models as _hm
+
+from db import SessionLocal
+from models import GalleryGroup, Job, LogEntry, MjCredits
+from llm_client import get_llm_client, LLM_MODEL
 
 _orig_norm_val = _hm._normalize_header_value
 def _patched_norm_val(value, encoding=None):
@@ -46,69 +33,137 @@ _hm._normalize_header_value = _patched_norm_val
 
 app          = Flask(__name__)
 SCRIPT_DIR    = Path(__file__).parent
-GALLERY_FILE  = SCRIPT_DIR / "gallery.json"
-JOBS_FILE     = SCRIPT_DIR / "jobs.json"
-LOGS_FILE     = SCRIPT_DIR / "logs.json"
 LOG_FILE      = SCRIPT_DIR / "log.log"
-CREDITS_FILE  = SCRIPT_DIR / "mj_credits.json"
 PREVIEWS_DIR  = SCRIPT_DIR / "previews"
 FINISH_DIR   = Path.home() / "Desktop" / "PromptPix_Output"
 PREVIEW_EXPIRE_DAYS  = 60
 UPSCALE_CACHE_TTL    = 72 * 3600   # seconds
 MAX_GALLERY_THUMBS   = 10000
 
-# ── Gallery persistence ───────────────────────────────────────────────────────
+# ── Gallery persistence (Postgres via SQLAlchemy) ─────────────────────────────
+# save_X() always does a full delete+reinsert of the in-memory list/dict —
+# this mirrors the old JSON behavior (which rewrote the whole file on every
+# save) so every other call site in this file that mutates gallery/jobs_history
+# /bot_log/mj_credits in place and then calls save_X() keeps working unchanged.
 def load_gallery():
-    if GALLERY_FILE.exists():
-        try:
-            data = json.loads(GALLERY_FILE.read_text(encoding="utf-8"))
-            if not data:
-                return []
-            # New format: groups with thumbnails key
-            if isinstance(data[0], dict) and "thumbnails" in data[0]:
-                return data
-            # Old flat format: start fresh (incompatible structure)
-            return []
-        except Exception:
-            return []
-    return []
+    session = SessionLocal()
+    try:
+        rows = session.query(GalleryGroup).order_by(GalleryGroup.id.asc()).all()
+        return [
+            {
+                "id": r.id, "prompt": r.prompt, "date": r.date,
+                "attachment_url": r.attachment_url, "grid_message_id": r.grid_message_id,
+                "discord_deleted": bool(r.discord_deleted), "preview_expired": bool(r.preview_expired),
+                "thumbnails": r.thumbnails or [],
+            }
+            for r in rows
+        ]
+    finally:
+        session.close()
 
 def save_gallery():
-    GALLERY_FILE.write_text(json.dumps(gallery, ensure_ascii=False, indent=2), encoding="utf-8")
+    session = SessionLocal()
+    try:
+        session.query(GalleryGroup).delete()
+        for g in gallery:
+            session.add(GalleryGroup(
+                id=g["id"], prompt=g.get("prompt", ""), date=g.get("date", ""),
+                attachment_url=g.get("attachment_url", ""), grid_message_id=g.get("grid_message_id", ""),
+                discord_deleted=bool(g.get("discord_deleted", False)),
+                preview_expired=bool(g.get("preview_expired", False)),
+                thumbnails=g.get("thumbnails", []),
+            ))
+        session.commit()
+    finally:
+        session.close()
 
 def load_logs():
-    if LOGS_FILE.exists():
-        try: return json.loads(LOGS_FILE.read_text(encoding="utf-8"))
-        except: pass
-    return []
+    session = SessionLocal()
+    try:
+        rows = session.query(LogEntry).order_by(LogEntry.id.asc()).all()
+        return [{"msg": r.msg, "level": r.level, "time": r.time, "date": r.date} for r in rows]
+    finally:
+        session.close()
 
 def save_logs():
-    LOGS_FILE.write_text(json.dumps(bot_log, ensure_ascii=False), encoding="utf-8")
+    session = SessionLocal()
+    try:
+        session.query(LogEntry).delete()
+        for entry in bot_log:
+            session.add(LogEntry(
+                msg=entry.get("msg", ""), level=entry.get("level", "info"),
+                time=entry.get("time", ""), date=entry.get("date", ""),
+            ))
+        session.commit()
+    finally:
+        session.close()
 
 # ── Jobs persistence ──────────────────────────────────────────────────────────
 def load_jobs():
-    if JOBS_FILE.exists():
-        try:
-            return json.loads(JOBS_FILE.read_text(encoding="utf-8"))
-        except Exception:
-            return []
-    return []
+    session = SessionLocal()
+    try:
+        rows = session.query(Job).order_by(Job.id.desc()).all()
+        return [
+            {
+                "id": r.id, "created_at": r.created_at, "status": r.status,
+                "name": r.name or "", "description": r.description or "",
+                "settings": r.settings or {}, "raw_text": r.raw_text or "",
+                "all_prompts": r.all_prompts or [], "total": r.total or 0, "done": r.done or 0,
+                "stopped_reason": r.stopped_reason or "",
+            }
+            for r in rows
+        ]
+    finally:
+        session.close()
 
 def save_jobs():
-    JOBS_FILE.write_text(json.dumps(jobs_history, ensure_ascii=False, indent=2), encoding="utf-8")
+    session = SessionLocal()
+    try:
+        session.query(Job).delete()
+        for j in jobs_history:
+            session.add(Job(
+                id=j["id"], created_at=j.get("created_at", ""), status=j.get("status", "queued"),
+                name=j.get("name", ""), description=j.get("description", ""),
+                settings=j.get("settings", {}), raw_text=j.get("raw_text", ""),
+                all_prompts=j.get("all_prompts", []), total=j.get("total", 0), done=j.get("done", 0),
+                stopped_reason=j.get("stopped_reason", ""),
+            ))
+        session.commit()
+    finally:
+        session.close()
 
 # ── MJ Credits persistence ────────────────────────────────────────────────────
 def load_mj_credits():
     defaults = {"fast_hours": None, "relax_hours": None, "plan": "", "mode": "fast", "last_updated": None, "jobs_since_set": 0}
-    if CREDITS_FILE.exists():
-        try:
-            data = json.loads(CREDITS_FILE.read_text(encoding="utf-8"))
-            return {**defaults, **data}  # data wins, but defaults fill missing keys
-        except: pass
-    return defaults
+    session = SessionLocal()
+    try:
+        row = session.get(MjCredits, 1)
+        if row is None:
+            return defaults
+        return {
+            "fast_hours": row.fast_hours, "relax_hours": row.relax_hours,
+            "plan": row.plan or "", "mode": row.mode or "fast",
+            "last_updated": row.last_updated, "jobs_since_set": row.jobs_since_set or 0,
+        }
+    finally:
+        session.close()
 
 def save_mj_credits():
-    CREDITS_FILE.write_text(json.dumps(mj_credits, ensure_ascii=False, indent=2), encoding="utf-8")
+    session = SessionLocal()
+    try:
+        row = session.get(MjCredits, 1)
+        if row is None:
+            row = MjCredits(id=1)
+            session.add(row)
+        row.fast_hours = mj_credits.get("fast_hours")
+        row.relax_hours = mj_credits.get("relax_hours")
+        row.plan = mj_credits.get("plan", "")
+        row.mode = mj_credits.get("mode", "fast")
+        row.last_updated = mj_credits.get("last_updated")
+        row.jobs_since_set = mj_credits.get("jobs_since_set", 0)
+        session.commit()
+    finally:
+        session.close()
 
 
 # ── Global State ──────────────────────────────────────────────────────────────
@@ -130,7 +185,7 @@ for _j in jobs_history:
             _j["stopped_reason"] = "แอปรีสตาร์ท"
         _changed = True
 if _changed:
-    JOBS_FILE.write_text(json.dumps(jobs_history, ensure_ascii=False, indent=2), encoding="utf-8")
+    save_jobs()
 # Clear stale dl_status from previous session
 for _g in gallery:
     for _t in _g.get("thumbnails", []):
@@ -151,7 +206,7 @@ def load_env():
 
 ENV = load_env()
 
-ollama_client = openai.OpenAI(base_url="http://localhost:11434/v1", api_key="ollama")
+llm_client = get_llm_client()
 
 # ── Text helpers ──────────────────────────────────────────────────────────────
 def sanitize_text(text):
@@ -163,8 +218,8 @@ def is_thai(text):
 
 def translate_to_english(text):
     if not is_thai(text): return text
-    r = ollama_client.chat.completions.create(
-        model="qwen2.5vl:7b",
+    r = llm_client.chat.completions.create(
+        model=LLM_MODEL,
         messages=[{"role":"user","content":f"Translate to English for a Midjourney image prompt. Return ONLY the translation, no explanation:\n{text}"}],
         max_tokens=200, temperature=0.3)
     return r.choices[0].message.content.strip()
@@ -172,8 +227,8 @@ def translate_to_english(text):
 def translate_template(text):
     """Translate Thai in a template while keeping [placeholder] tokens unchanged."""
     if not is_thai(text): return text
-    r = ollama_client.chat.completions.create(
-        model="qwen2.5vl:7b",
+    r = llm_client.chat.completions.create(
+        model=LLM_MODEL,
         messages=[{"role":"user","content":
             f"Translate the Thai parts of this Midjourney prompt template to English. "
             f"Keep every [placeholder] token exactly as-is, unchanged. "
@@ -1020,7 +1075,7 @@ def ai_analyze(image_path, kw_count=40, prompt_text="", used_titles=None, title_
                       f'The image was created from this Midjourney prompt for additional context: "{prompt_text}"\n{schema_inst}')
     else:
         sys_prompt = f'Analyze this image and generate Adobe Stock metadata.\n{schema_inst}'
-    r = ollama_client.chat.completions.create(model="qwen2.5vl:7b",
+    r = llm_client.chat.completions.create(model=LLM_MODEL,
         messages=[{"role":"user","content":[
             {"type":"image_url","image_url":{"url":f"data:image/jpeg;base64,{b64}","detail":"high"}},
             {"type":"text","text":sys_prompt}]}],
@@ -1911,7 +1966,7 @@ def api_generate_prompts():
         vision_q = ("Describe this image in detail for use as a Midjourney prompt reference. "
                     "Focus on subject, style, lighting, colors, and composition. "
                     "Return 2-3 sentences in English only.")
-        rv = ollama_client.chat.completions.create(model="qwen2.5vl:7b",
+        rv = llm_client.chat.completions.create(model=LLM_MODEL,
             messages=[{"role":"user","content":[
                 {"type":"image_url","image_url":{"url":f"data:image/jpeg;base64,{b64}"}},
                 {"type":"text","text":vision_q}]}],
@@ -1943,7 +1998,7 @@ def api_generate_prompts():
                   f'{f"Style: {style}" if style else ""}\n'
                   f'Return ONLY a JSON array of {count} strings.')
 
-    r = ollama_client.chat.completions.create(model="qwen2.5vl:7b",
+    r = llm_client.chat.completions.create(model=LLM_MODEL,
         messages=[{"role":"user","content":prompt}],max_tokens=2000,temperature=0.9)
     raw = r.choices[0].message.content.strip()
     raw = re.sub(r"^```(?:json)?","",raw,flags=re.MULTILINE).strip()
